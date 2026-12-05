@@ -1,0 +1,500 @@
+// Game state machine. The server is the single source of truth; clients only render views.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type {
+  HostAction,
+  HostState,
+  MediaControl,
+  Phase,
+  PlayerState,
+  PlayerSummary,
+  QuestionView,
+  RevealView,
+  RoundView,
+  ScreenState,
+} from '../shared/types.ts';
+import type { Question, Quiz } from './content.ts';
+
+interface Player {
+  id: string;
+  token: string;
+  name: string;
+  adjust: number; // manual score corrections by host
+  sockets: number; // live connections (not persisted)
+}
+
+type AnswerValue = number | string;
+
+interface Persisted {
+  phase: Phase;
+  roundIndex: number;
+  questionIndex: number;
+  players: Omit<Player, 'sockets'>[];
+  answers: Record<string, Record<string, AnswerValue>>;
+  grading: Record<string, Record<string, boolean>>;
+  revealed: string[];
+}
+
+const EMPTY_QUIZ: Quiz = { title: 'Weihnachtsquiz', rounds: [] };
+
+export class Game {
+  quiz: Quiz = EMPTY_QUIZ;
+  contentError: string | null = null;
+
+  private phase: Phase = 'lobby';
+  private roundIndex = 0;
+  private questionIndex = 0;
+  private players: Player[] = [];
+  private answers: Record<string, Record<string, AnswerValue>> = {};
+  private grading: Record<string, Record<string, boolean>> = {};
+  private revealed = new Set<string>();
+  private media: MediaControl = { nonce: 0, playing: false };
+  private saveTimer: NodeJS.Timeout | null = null;
+
+  /** Called after every state change (used to broadcast). */
+  onChange: () => void = () => {};
+
+  constructor(private readonly stateFile: string) {}
+
+  // ---------------------------------------------------------------- content
+
+  setQuiz(quiz: Quiz) {
+    this.quiz = quiz;
+    this.contentError = null;
+    this.ensureValidPosition();
+    this.changed();
+  }
+
+  /** If the current position doesn't exist (e.g. after a content change), go back to the lobby. */
+  private ensureValidPosition() {
+    if (this.phase === 'lobby' || this.phase === 'finished') return;
+    const round = this.quiz.rounds[this.roundIndex];
+    const needsQuestion = this.showsQuestion();
+    if (!round || (needsQuestion && !round.questions[this.questionIndex])) {
+      this.phase = 'lobby';
+    }
+  }
+
+  setContentError(msg: string) {
+    this.contentError = msg;
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- players
+
+  join(rawName: string): Player {
+    const name = String(rawName ?? '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!name) throw new Error('Bitte gib einen Namen ein.');
+    const existing = this.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      // Lets someone rejoin from a new browser, as long as the old one is gone.
+      if (existing.sockets > 0) throw new Error('Der Name ist schon vergeben.');
+      return existing;
+    }
+    const p: Player = {
+      id: crypto.randomBytes(6).toString('hex'),
+      token: crypto.randomBytes(16).toString('hex'),
+      name,
+      adjust: 0,
+      sockets: 0,
+    };
+    this.players.push(p);
+    this.changed();
+    return p;
+  }
+
+  byToken(token: string): Player | undefined {
+    return this.players.find((p) => p.token === token);
+  }
+
+  playerIds(): string[] {
+    return this.players.map((p) => p.id);
+  }
+
+  connect(id: string) {
+    const p = this.players.find((x) => x.id === id);
+    if (!p) return;
+    p.sockets++;
+    this.changed(false);
+  }
+
+  disconnect(id: string) {
+    const p = this.players.find((x) => x.id === id);
+    if (!p) return;
+    p.sockets = Math.max(0, p.sockets - 1);
+    this.changed(false);
+  }
+
+  answer(playerId: string, key: string, value: unknown) {
+    const q = this.currentQuestion();
+    if (this.phase !== 'question' || !q || q.key !== key) throw new Error('Die Frage ist nicht mehr offen.');
+    if (!this.players.some((p) => p.id === playerId)) throw new Error('Unbekannter Spieler.');
+    const bucket = (this.answers[key] ??= {});
+    if (q.type === 'choice') {
+      if (!Number.isInteger(value) || (value as number) < 0 || (value as number) >= q.options!.length) {
+        throw new Error('Ungültige Antwort.');
+      }
+      bucket[playerId] = value as number;
+    } else {
+      const text = String(value ?? '').trim().slice(0, 120);
+      if (text) bucket[playerId] = text;
+      else delete bucket[playerId];
+    }
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- host actions
+
+  /** Returns ids of kicked players so the caller can disconnect them. */
+  handle(action: HostAction): { kicked?: string } {
+    switch (action.type) {
+      case 'next':
+        this.next();
+        break;
+      case 'reopen':
+        if (this.phase !== 'closed') throw new Error('Wieder öffnen geht nur, wenn die Antworten geschlossen sind.');
+        this.phase = 'question';
+        this.changed();
+        break;
+      case 'replayMedia':
+        this.media = { nonce: this.media.nonce + 1, playing: true };
+        this.changed(false);
+        break;
+      case 'stopMedia':
+        this.media = { ...this.media, playing: false };
+        this.changed(false);
+        break;
+      case 'setGrade': {
+        const q = this.currentQuestion();
+        if (!q || !['closed', 'reveal'].includes(this.phase)) throw new Error('Bewerten geht erst nach dem Sperren.');
+        (this.grading[q.key] ??= {})[action.playerId] = !!action.correct;
+        this.changed();
+        break;
+      }
+      case 'adjustScore': {
+        const p = this.players.find((x) => x.id === action.playerId);
+        if (!p) throw new Error('Spieler nicht gefunden.');
+        p.adjust += Number(action.delta) || 0;
+        this.changed();
+        break;
+      }
+      case 'kick': {
+        this.players = this.players.filter((p) => p.id !== action.playerId);
+        this.changed();
+        return { kicked: action.playerId };
+      }
+      case 'gotoRound': {
+        if (!this.quiz.rounds[action.round]) throw new Error('Runde existiert nicht.');
+        this.enterRound(action.round);
+        break;
+      }
+      case 'resetGame':
+        this.phase = 'lobby';
+        this.roundIndex = 0;
+        this.questionIndex = 0;
+        this.answers = {};
+        this.grading = {};
+        this.revealed.clear();
+        this.players.forEach((p) => (p.adjust = 0));
+        this.media = { ...this.media, playing: false };
+        this.changed();
+        break;
+      case 'reloadContent':
+        // handled by the caller (needs the content dir)
+        break;
+      default:
+        throw new Error('Unbekannte Aktion.');
+    }
+    return {};
+  }
+
+  private next() {
+    const round = this.quiz.rounds[this.roundIndex];
+    switch (this.phase) {
+      case 'lobby':
+        if (!this.quiz.rounds.length) throw new Error('Keine Runden geladen.');
+        this.enterRound(0);
+        return;
+      case 'roundIntro':
+        this.startQuestion(0);
+        return;
+      case 'question':
+        this.close();
+        return;
+      case 'closed':
+        this.phase = 'reveal';
+        this.revealed.add(this.currentQuestion()!.key);
+        this.changed();
+        return;
+      case 'reveal':
+        if (round && this.questionIndex + 1 < round.questions.length) this.startQuestion(this.questionIndex + 1);
+        else {
+          this.phase = 'scoreboard';
+          this.media = { ...this.media, playing: false };
+          this.changed();
+        }
+        return;
+      case 'scoreboard':
+        if (this.roundIndex + 1 < this.quiz.rounds.length) this.enterRound(this.roundIndex + 1);
+        else {
+          this.phase = 'finished';
+          this.changed();
+        }
+        return;
+      case 'finished':
+        return;
+    }
+  }
+
+  private enterRound(index: number) {
+    this.phase = 'roundIntro';
+    this.roundIndex = index;
+    this.questionIndex = 0;
+    this.media = { ...this.media, playing: false };
+    this.changed();
+  }
+
+  private startQuestion(index: number) {
+    this.questionIndex = index;
+    const q = this.currentQuestion()!;
+    // A question that is (re)started begins fresh.
+    delete this.answers[q.key];
+    delete this.grading[q.key];
+    this.revealed.delete(q.key);
+    this.phase = 'question';
+    const playable = q.media && q.media.kind !== 'image';
+    this.media = { nonce: this.media.nonce + 1, playing: !!playable };
+    this.changed();
+  }
+
+  private close() {
+    const q = this.currentQuestion();
+    if (!q) {
+      this.phase = 'lobby';
+      this.changed();
+      return;
+    }
+    this.phase = 'closed';
+    if (q.type === 'choice') {
+      const given = this.answers[q.key] ?? {};
+      this.grading[q.key] = Object.fromEntries(this.players.map((p) => [p.id, given[p.id] === q.correctIndex]));
+    } else {
+      this.grading[q.key] ??= {};
+    }
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  private currentQuestion(): Question | undefined {
+    return this.quiz.rounds[this.roundIndex]?.questions[this.questionIndex];
+  }
+
+  private questionByKey(key: string): Question | undefined {
+    const [r, q] = key.split('-').map(Number);
+    const question = this.quiz.rounds[r]?.questions[q];
+    return question?.key === key ? question : undefined;
+  }
+
+  private score(playerId: string): number {
+    const p = this.players.find((x) => x.id === playerId);
+    let total = p?.adjust ?? 0;
+    for (const key of this.revealed) {
+      if (this.grading[key]?.[playerId]) total += this.questionByKey(key)?.points ?? 0;
+    }
+    return total;
+  }
+
+  private answerText(q: Question, value: AnswerValue | undefined): string | null {
+    if (value === undefined) return null;
+    return q.type === 'choice' ? (q.options![value as number]?.label ?? null) : String(value);
+  }
+
+  private showsQuestion() {
+    return this.phase === 'question' || this.phase === 'closed' || this.phase === 'reveal';
+  }
+
+  // ---------------------------------------------------------------- views
+
+  private roundView(): RoundView | undefined {
+    if (this.phase === 'lobby' || this.phase === 'finished') return undefined;
+    const r = this.quiz.rounds[this.roundIndex];
+    if (!r) return undefined;
+    return { index: this.roundIndex, total: this.quiz.rounds.length, title: r.title, subtitle: r.subtitle, intro: r.intro };
+  }
+
+  private questionView(): QuestionView | undefined {
+    if (!this.showsQuestion()) return undefined;
+    const q = this.currentQuestion();
+    if (!q) return undefined;
+    return {
+      key: q.key,
+      type: q.type,
+      prompt: q.prompt,
+      label: q.label,
+      media: q.media,
+      // Picture options are shown without their name; the label only identifies the answer.
+      options: q.options?.map((o) => (o.image ? { image: o.image } : { label: o.label })),
+      points: q.points,
+      number: this.questionIndex + 1,
+      count: this.quiz.rounds[this.roundIndex].questions.length,
+    };
+  }
+
+  private playerSummaries(): PlayerSummary[] {
+    const key = this.currentQuestion()?.key;
+    return this.players
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        score: this.score(p.id),
+        connected: p.sockets > 0,
+        answered: !!key && this.showsQuestion() && this.answers[key]?.[p.id] !== undefined,
+      }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  }
+
+  private base() {
+    return {
+      phase: this.phase,
+      title: this.quiz.title,
+      round: this.roundView(),
+      question: this.questionView(),
+      players: this.playerSummaries(),
+    };
+  }
+
+  private revealView(): RevealView | undefined {
+    const q = this.currentQuestion();
+    if (this.phase !== 'reveal' || !q) return undefined;
+    const given = this.answers[q.key] ?? {};
+    const graded = this.grading[q.key] ?? {};
+    return {
+      correctText: q.correctText,
+      correctIndex: q.correctIndex,
+      results: this.players.map((p) => ({
+        playerId: p.id,
+        name: p.name,
+        answer: this.answerText(q, given[p.id]),
+        choice: q.type === 'choice' ? (given[p.id] as number | undefined) : undefined,
+        correct: !!graded[p.id],
+        points: graded[p.id] ? q.points : 0,
+      })),
+    };
+  }
+
+  screenState(): ScreenState {
+    return { ...this.base(), media: this.media, reveal: this.revealView() };
+  }
+
+  playerState(playerId: string): PlayerState {
+    const base = this.base();
+    const me = base.players.find((p) => p.id === playerId);
+    const q = this.currentQuestion();
+    const mine = q && this.showsQuestion() ? this.answers[q.key]?.[playerId] : undefined;
+    const correct = q ? !!this.grading[q.key]?.[playerId] : false;
+    return {
+      ...base,
+      me: me
+        ? { id: me.id, name: me.name, score: me.score, rank: 1 + base.players.filter((p) => p.score > me.score).length }
+        : null,
+      myAnswer: mine ?? null,
+      myResult:
+        this.phase === 'reveal' && q
+          ? { correct, points: correct ? q.points : 0, correctText: q.correctText }
+          : undefined,
+    };
+  }
+
+  hostState(): HostState {
+    const base = this.base();
+    const q = this.showsQuestion() ? this.currentQuestion() : undefined;
+    const given = q ? (this.answers[q.key] ?? {}) : {};
+    const graded = q ? (this.grading[q.key] ?? {}) : {};
+    const round = this.quiz.rounds[this.roundIndex];
+    const lastQuestion = !!round && this.questionIndex + 1 >= round.questions.length;
+    const lastRound = this.roundIndex + 1 >= this.quiz.rounds.length;
+    const nextLabel: Record<Phase, string> = {
+      lobby: 'Quiz starten',
+      roundIntro: 'Erste Frage',
+      question: 'Antworten schließen',
+      closed: 'Auflösen',
+      reveal: lastQuestion ? 'Zwischenstand' : 'Nächste Frage',
+      scoreboard: lastRound ? 'Endergebnis' : 'Nächste Runde',
+      finished: 'Ende',
+    };
+    return {
+      ...base,
+      media: this.media,
+      correctText: q?.correctText,
+      answers: q
+        ? this.players.map((p) => ({
+            playerId: p.id,
+            name: p.name,
+            connected: p.sockets > 0,
+            answer: given[p.id] ?? null,
+            answerText: this.answerText(q, given[p.id]),
+            correct: !!graded[p.id],
+          }))
+        : [],
+      rounds: this.quiz.rounds.map((r) => ({ title: r.title, subtitle: r.subtitle, questions: r.questions.length })),
+      contentError: this.contentError,
+      canGoNext: this.phase !== 'finished' && (this.phase !== 'lobby' || this.quiz.rounds.length > 0),
+      nextLabel: nextLabel[this.phase],
+    };
+  }
+
+  // ---------------------------------------------------------------- persistence
+
+  private changed(persist = true) {
+    if (persist) this.scheduleSave();
+    this.onChange();
+  }
+
+  private scheduleSave() {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, 300);
+  }
+
+  saveNow() {
+    const data: Persisted = {
+      phase: this.phase,
+      roundIndex: this.roundIndex,
+      questionIndex: this.questionIndex,
+      players: this.players.map(({ sockets: _s, ...p }) => p),
+      answers: this.answers,
+      grading: this.grading,
+      revealed: [...this.revealed],
+    };
+    try {
+      fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
+      const tmp = `${this.stateFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+      fs.renameSync(tmp, this.stateFile);
+    } catch (e) {
+      console.error('Spielstand konnte nicht gespeichert werden:', e);
+    }
+  }
+
+  restore() {
+    if (!fs.existsSync(this.stateFile)) return;
+    try {
+      const d = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as Persisted;
+      this.phase = d.phase;
+      this.roundIndex = d.roundIndex;
+      this.questionIndex = d.questionIndex;
+      this.players = d.players.map((p) => ({ ...p, sockets: 0 }));
+      this.answers = d.answers ?? {};
+      this.grading = d.grading ?? {};
+      this.revealed = new Set(d.revealed ?? []);
+      this.ensureValidPosition();
+      console.log(`Spielstand wiederhergestellt (${this.players.length} Spieler, Phase: ${this.phase}).`);
+    } catch (e) {
+      console.error('Spielstand konnte nicht geladen werden, starte neu:', e);
+    }
+  }
+}

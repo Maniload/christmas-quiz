@@ -1,0 +1,111 @@
+// End-to-end smoke test: one host + 3 players play through the whole quiz.
+// Usage: npx tsx scripts/simulate.ts [url] [pin]
+import { io, type Socket } from 'socket.io-client';
+import type { ClientToServer, HostAction, HostState, PlayerState, ServerToClient } from '../shared/types.ts';
+
+const URL = process.argv[2] ?? 'http://localhost:3000';
+const PIN = process.argv[3] ?? '1234';
+type S = Socket<ServerToClient, ClientToServer>;
+
+const connect = () =>
+  new Promise<S>((resolve) => {
+    const s: S = io(URL, { transports: ['websocket'], forceNew: true });
+    s.on('connect', () => resolve(s));
+  });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const assert = (cond: unknown, msg: string) => {
+  if (!cond) throw new Error(`❌ ${msg}`);
+};
+
+const host = await connect();
+let hs!: HostState;
+host.on('state:host', (s) => (hs = s));
+const auth = await host.emitWithAck('host:auth', PIN);
+assert(auth.ok, 'host auth');
+const wrong = await (await connect()).emitWithAck('host:auth', 'nope');
+assert(!wrong.ok, 'wrong PIN rejected');
+
+const act = async (a: HostAction) => {
+  const r = await host.emitWithAck('host:action', a);
+  assert(r.ok, `action ${a.type}: ${!r.ok && r.error}`);
+  await wait(60);
+};
+await act({ type: 'resetGame' });
+
+const names = ['Anna', 'Ben', 'Cleo'];
+const players: { s: S; state?: PlayerState; token: string }[] = [];
+for (const n of names) {
+  const s = await connect();
+  const p: (typeof players)[number] = { s, token: '' };
+  s.on('state:player', (st) => (p.state = st));
+  const r = await s.emitWithAck('player:join', n);
+  if (r.ok) p.token = r.token;
+  else {
+    // Name exists from a previous run → reclaim
+    assert(false, `join ${n}: ${r.error}`);
+  }
+  players.push(p);
+}
+const dup = await (await connect()).emitWithAck('player:join', 'anna');
+assert(!dup.ok, 'duplicate name rejected while connected');
+await wait(100);
+assert(hs.players.length >= 3, 'host sees players');
+
+let qCount = 0;
+while (hs.phase !== 'finished') {
+  if (hs.phase === 'question') {
+    qCount++;
+    const q = hs.question!;
+    // Anna always right (for choice), Ben wrong, Cleo silent
+    for (const [i, p] of players.slice(0, 2).entries()) {
+      const value = q.type === 'choice' ? (i === 0 ? q.options!.findIndex((o) => o.label === hs.correctText) : (q.options!.findIndex((o) => o.label === hs.correctText) + 1) % q.options!.length) : i === 0 ? hs.correctText! : 'Keine Ahnung';
+      const r = await p.s.emitWithAck('player:answer', { key: q.key, value });
+      assert(r.ok, `answer ${q.key}`);
+    }
+    await wait(60);
+    assert(players[0].state?.myAnswer !== null, 'player sees own answer');
+    assert(!('correctText' in (players[0].state ?? {})), 'player state has no solution');
+    await act({ type: 'next' }); // close
+    assert((hs.phase as string) === 'closed', 'closed');
+    // late answer rejected
+    const late = await players[2].s.emitWithAck('player:answer', { key: q.key, value: 0 });
+    assert(!late.ok, 'late answer rejected');
+    if (q.type === 'text') await act({ type: 'setGrade', playerId: hs.answers.find((a) => a.name === 'Anna')!.playerId, correct: true });
+    await act({ type: 'next' }); // reveal
+    assert(players[0].state?.myResult?.correct === true, `Anna correct on ${q.key}`);
+    assert(players[1].state?.myResult?.correct === false, `Ben wrong on ${q.key}`);
+    continue;
+  }
+  await act({ type: 'next' });
+}
+
+const anna = hs.players.find((p) => p.name === 'Anna')!;
+const ben = hs.players.find((p) => p.name === 'Ben')!;
+console.log(`Fragen gespielt: ${qCount}`, hs.players.map((p) => `${p.name}=${p.score}`).join(' '));
+assert(ben.score === 0, 'Ben has 0');
+assert(anna.score > 0, 'Anna has points');
+
+// Reconnect with token
+players[0].s.disconnect();
+const again = await connect();
+const res = await again.emitWithAck('player:resume', players[0].token);
+assert(res.ok, 'resume with token');
+
+// No time limit: question stays open until the host closes it; host can re-open.
+await act({ type: 'gotoRound', round: 0 });
+await act({ type: 'next' });
+const key = hs.question!.key;
+await wait(1500);
+assert((hs.phase as string) === 'question', 'question stays open without timer');
+await act({ type: 'next' });
+assert((hs.phase as string) === 'closed', 'host closes question');
+const lateTry = await again.emitWithAck('player:answer', { key, value: 0 });
+assert(!lateTry.ok, 'answer rejected while closed');
+await act({ type: 'reopen' });
+assert((hs.phase as string) === 'question', 'reopen works');
+const afterReopen = await again.emitWithAck('player:answer', { key, value: 0 });
+assert(afterReopen.ok, 'answer accepted after reopen');
+await act({ type: 'resetGame' });
+
+console.log('✅ Alle Checks bestanden');
+process.exit(0);

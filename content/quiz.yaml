@@ -1,0 +1,111 @@
+# =====================================================================
+#  WEIHNACHTSQUIZ – Inhalte
+# =====================================================================
+#  Aufbau:  rounds  →  questions
+#
+#  Jede Frage:
+#    prompt:   Fragetext (Pflicht)
+#    answer:   richtige Antwort (Pflicht)
+#              - bei Multiple Choice: muss genau einer Option entsprechen
+#              - bei Freitext: Referenz für den Host (der Host bewertet selbst)
+#    options:  2–4 Antwortmöglichkeiten → Multiple Choice
+#              (ohne options = Freitext-Frage)
+#              Option als Text:  - "Berlin"
+#              Option mit Bild:  - { label: "ABBA", image: "musik/abba.jpg" }
+#                (Spieler sehen nur das Bild, das label sehen nur die Hosts
+#                 und bei der Auflösung steht es unter dem richtigen Bild)
+#                Zu große Bilder werden zugeschnitten, oben bleibt immer stehen.
+#
+#  Optional:
+#    image / audio / video:  Datei im Ordner media/ (nur eins davon)
+#    start / end:            Ausschnitt in Sekunden (nur audio/video)
+#    points:                 Punkte für richtige Antwort
+#    label:                  ersetzt "Frage 3 / 6", z. B. "Stufe 3"
+#
+#  Tipp: Dateinamen dürfen ruhig verraten, was drauf ist – Spieler sehen sie nie.
+#  Prüfen:  npm run check-content
+# =====================================================================
+
+title: "Weihnachtsquiz 2026"
+
+defaults:
+  points: 1    # Punkte pro richtiger Antwort
+
+rounds:
+  # ------------------------------------------------------------------
+  - title: "Allgemeinwissen"
+    subtitle: "Runde 1"
+    intro: "Quer durch alles – zum Warmwerden."
+    questions:
+      - prompt: "Seit wann moderiert Sebastian Pufpaff die Sendung TV Total?"
+        options: ["10. November 2020", "10. November 2021", "10. November 2022"]
+        answer: "10. November 2021"
+
+  # ------------------------------------------------------------------
+  - title: "Musikrunde"
+    subtitle: "Runde 2"
+    intro: "Hört genau hin: Wer singt das?"
+    questions:
+      # Song: "I Want You" – Savage Garden (YouTube: 4QwZi9-7i5s)
+      - prompt: "Wer singt diesen Song?"
+        audio: "runde-2/savage-garden-i-want-you.m4a"
+        start: 0
+        end: 30
+        options:
+          - { label: "Falsche Band 1", image: "runde-2/falsch-1.jpg" }
+          - { label: "Savage Garden", image: "runde-2/savage-garden.jpg" }
+          - { label: "Falsche Band 2", image: "runde-2/falsch-2.jpg" }
+        answer: "Savage Garden"
+
+  # ------------------------------------------------------------------
+  - title: "Rund um die Welt"
+    subtitle: "Runde 3"
+    intro: "Geographie, Flaggen, Sprachen & Länder – Antworten selbst eintippen!"
+    questions:
+      - prompt: "Welches asiatische Land wird gesucht?"
+        image: "runde-3/vietnam.png"
+        answer: "Vietnam"
+
+  # ------------------------------------------------------------------
+  - title: "Nerd-Runde"
+    subtitle: "Runde 4"
+    intro: "Serien, Filme & Games"
+    questions:
+      # Quelle: https://youtu.be/1HE4OFoezVg  (Einspieler: 30 Sekunden)
+      - prompt: "Welche Videospiel-Reihe wird gesucht?"
+        audio: "runde-4/assassins-creed-3-fight-club.m4a"
+        start: 0
+        end: 30
+        answer: "Assassin's Creed (Track: „Fight Club“ aus Assassin's Creed III)"
+
+  # ------------------------------------------------------------------
+  - title: "Zitate raten"
+    subtitle: "Runde 5"
+    intro: "Aus welchem Film oder welcher Serie stammt das Zitat?"
+    questions:
+      # Quelle: https://youtu.be/6IHg_37lXSY  (Einspieler von 1:15 bis 1:40)
+      # Nur Ton, damit das Bild den Film nicht verrät.
+      - prompt: "Welcher Film wird gesucht?"
+        audio: "runde-5/gladiator-maximus.m4a"
+        start: 75
+        end: 100
+        answer: "Gladiator"
+
+  # ------------------------------------------------------------------
+  #  Expertenrunde: jeder Durchgang ist eine eigene "Runde" im Ablauf.
+  #  Erste Frage = Thema erraten, danach 5 Stufen mit steigenden Punkten.
+  - title: "Expertenrunde"
+    subtitle: "Durchgang 1"
+    intro: "Erst das Thema erraten – dann wird’s mit jeder Frage kniffliger."
+    questions:
+      # Quelle: https://youtu.be/f0FIdLyawrQ  (Einspieler volle Länge)
+      - label: "Welches Thema?"
+        prompt: "Welches Oberthema wird gesucht?"
+        video: "runde-6/esc-intro.mp4"
+        answer: "Eurovision Song Contest"
+        points: 2
+
+      - label: "Stufe 1"
+        prompt: "Im Jahr 2010 gewann Deutschland ein zweites Mal den ESC. Angetreten ist für Deutschland Lena Meyer-Landrut. Doch welche*r Künstler*in hat den ersten ESC-Sieg für Deutschland entscheiden können?"
+        answer: "Nicole (1982 mit „Ein bißchen Frieden“)"
+        points: 1
