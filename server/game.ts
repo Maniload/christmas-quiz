@@ -9,8 +9,8 @@ import type {
   Phase,
   PlayerState,
   PlayerSummary,
+  AnswerEntry,
   QuestionView,
-  RevealView,
   RoundView,
   ScreenState,
 } from '../shared/types.ts';
@@ -222,11 +222,14 @@ export class Game {
       case 'question':
         this.close();
         return;
-      case 'closed':
+      case 'closed': {
+        const q = this.currentQuestion()!;
         this.phase = 'reveal';
-        this.revealed.add(this.currentQuestion()!.key);
+        this.revealed.add(q.key);
+        if (q.revealMedia) this.media = { nonce: this.media.nonce + 1, playing: q.revealMedia.kind !== 'image' };
         this.changed();
         return;
+      }
       case 'reveal':
         if (round && this.questionIndex + 1 < round.questions.length) this.startQuestion(this.questionIndex + 1);
         else {
@@ -337,8 +340,9 @@ export class Game {
       // Picture options are shown without their name; the label only identifies the answer.
       options: q.options?.map((o) => (o.image ? { image: o.image } : { label: o.label })),
       points: q.points,
-      number: this.questionIndex + 1,
-      count: this.quiz.rounds[this.roundIndex].questions.length,
+      example: q.example,
+      number: this.questionIndex,
+      count: this.quiz.rounds[this.roundIndex].questions.length - 1,
     };
   }
 
@@ -365,27 +369,37 @@ export class Game {
     };
   }
 
-  private revealView(): RevealView | undefined {
-    const q = this.currentQuestion();
-    if (this.phase !== 'reveal' || !q) return undefined;
+  /** Players' answers for the TV: visible once closed; correctness only after the reveal. */
+  private answersView(q: Question): AnswerEntry[] {
     const given = this.answers[q.key] ?? {};
     const graded = this.grading[q.key] ?? {};
-    return {
-      correctText: q.correctText,
-      correctIndex: q.correctIndex,
-      results: this.players.map((p) => ({
-        playerId: p.id,
-        name: p.name,
-        answer: this.answerText(q, given[p.id]),
-        choice: q.type === 'choice' ? (given[p.id] as number | undefined) : undefined,
-        correct: !!graded[p.id],
-        points: graded[p.id] ? q.points : 0,
-      })),
-    };
+    const solved = this.phase === 'reveal';
+    return this.players.map((p) => ({
+      playerId: p.id,
+      name: p.name,
+      answer: this.answerText(q, given[p.id]),
+      choice: q.type === 'choice' ? (given[p.id] as number | undefined) : undefined,
+      ...(solved ? { correct: !!graded[p.id], points: graded[p.id] ? q.points : 0 } : {}),
+    }));
   }
 
   screenState(): ScreenState {
-    return { ...this.base(), media: this.media, reveal: this.revealView() };
+    const q = this.currentQuestion();
+    const shown = q && (this.phase === 'closed' || this.phase === 'reveal');
+    return {
+      ...this.base(),
+      media: this.media,
+      answers: shown ? this.answersView(q) : undefined,
+      solution:
+        shown && this.phase === 'reveal'
+          ? {
+              correctText: q.correctText,
+              correctIndex: q.correctIndex,
+              optionLabels: q.options?.map((o) => o.label),
+              media: q.revealMedia,
+            }
+          : undefined,
+    };
   }
 
   playerState(playerId: string): PlayerState {
@@ -417,9 +431,9 @@ export class Game {
     const lastRound = this.roundIndex + 1 >= this.quiz.rounds.length;
     const nextLabel: Record<Phase, string> = {
       lobby: 'Quiz starten',
-      roundIntro: 'Erste Frage',
-      question: 'Antworten schließen',
-      closed: 'Auflösen',
+      roundIntro: 'Beispielfrage',
+      question: 'Antworten schließen & zeigen',
+      closed: 'Lösung zeigen',
       reveal: lastQuestion ? 'Zwischenstand' : 'Nächste Frage',
       scoreboard: lastRound ? 'Endergebnis' : 'Nächste Runde',
       finished: 'Ende',
@@ -427,6 +441,7 @@ export class Game {
     return {
       ...base,
       media: this.media,
+      mediaKind: (this.phase === 'reveal' && q?.revealMedia ? q.revealMedia : q?.media)?.kind,
       correctText: q?.correctText,
       answers: q
         ? this.players.map((p) => ({

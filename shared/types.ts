@@ -4,8 +4,8 @@ export type Phase =
   | 'lobby' // players join
   | 'roundIntro' // round title on screen
   | 'question' // question open, answers accepted until the host closes it
-  | 'closed' // answers locked, host grades
-  | 'reveal' // correct answer + results shown
+  | 'closed' // answers locked and shown on the TV, host grades
+  | 'reveal' // solution + results shown
   | 'scoreboard' // standings after a round
   | 'finished'; // final ranking
 
@@ -32,8 +32,9 @@ export interface QuestionView {
   media?: MediaView;
   options?: OptionView[];
   points: number;
-  number: number; // 1-based within round
-  count: number; // questions in round
+  example: boolean; // first question of a round: shown for illustration, gives no points
+  number: number; // 1-based, not counting the example
+  count: number; // questions in round, not counting the example
 }
 
 export interface RoundView {
@@ -57,19 +58,21 @@ export interface PlayerSummary {
   answered: boolean; // answered the current question
 }
 
-export interface ResultEntry {
+/** A player's answer as shown on the TV after closing. `correct`/`points` only once the solution is revealed. */
+export interface AnswerEntry {
   playerId: string;
   name: string;
   answer: string | null; // display text of the answer
   choice?: number; // option index for choice questions
-  correct: boolean;
-  points: number;
+  correct?: boolean;
+  points?: number;
 }
 
-export interface RevealView {
+export interface SolutionView {
   correctText: string;
   correctIndex?: number;
-  results: ResultEntry[];
+  optionLabels?: string[]; // names of all options, incl. picture options (hidden until the solution)
+  media?: MediaView; // shown instead of the question's media, e.g. the music video
 }
 
 export interface BaseState {
@@ -82,7 +85,8 @@ export interface BaseState {
 
 export interface ScreenState extends BaseState {
   media: MediaControl;
-  reveal?: RevealView;
+  answers?: AnswerEntry[]; // set when closed or revealed
+  solution?: SolutionView; // set when revealed
 }
 
 export interface PlayerState extends BaseState {
@@ -102,6 +106,8 @@ export interface HostAnswerRow {
 
 export interface HostState extends BaseState {
   media: MediaControl;
+  /** Kind of the media currently on the TV (the solution's media once revealed). */
+  mediaKind?: MediaView['kind'];
   correctText?: string;
   answers: HostAnswerRow[];
   rounds: { title: string; subtitle?: string; questions: number }[];

@@ -3,6 +3,9 @@
 # =====================================================================
 #  Aufbau:  rounds  →  questions
 #
+#  Die ERSTE Frage jeder Runde ist eine Beispielfrage: Sie läuft ganz
+#  normal ab, gibt aber keine Punkte.
+#
 #  Jede Frage:
 #    prompt:   Fragetext (Pflicht)
 #    answer:   richtige Antwort (Pflicht)
@@ -13,7 +16,7 @@
 #              Option als Text:  - "Berlin"
 #              Option mit Bild:  - { label: "ABBA", image: "musik/abba.jpg" }
 #                (Spieler sehen nur das Bild, das label sehen nur die Hosts
-#                 und bei der Auflösung steht es unter dem richtigen Bild)
+#                 und bei der Auflösung steht es auf dem TV unter jedem Bild)
 #                Zu große Bilder werden zugeschnitten, oben bleibt immer stehen.
 #
 #  Optional:
@@ -21,6 +24,10 @@
 #    start / end:            Ausschnitt in Sekunden (nur audio/video)
 #    points:                 Punkte für richtige Antwort
 #    label:                  ersetzt "Frage 3 / 6", z. B. "Stufe 3"
+#    reveal:                 eigenes Bild/Audio/Video für die Auflösung; ersetzt
+#                            dann das Medium der Frage und startet automatisch, z. B.
+#                            reveal: { video: "musik/song.mp4", start: 30, end: 45 }
+#  Pro Runde optional:  subtitle, intro (kurzer Text auf dem Rundenintro)
 #
 #  Tipp: Dateinamen dürfen ruhig verraten, was drauf ist – Spieler sehen sie nie.
 #  Prüfen:  npm run check-content
@@ -34,17 +41,29 @@ defaults:
 rounds:
   # ------------------------------------------------------------------
   - title: "Allgemeinwissen"
-    subtitle: "Runde 1"
-    intro: "Quer durch alles – zum Warmwerden."
     questions:
       - prompt: "Seit wann moderiert Sebastian Pufpaff die Sendung TV Total?"
         options: ["10. November 2020", "10. November 2021", "10. November 2022"]
         answer: "10. November 2021"
 
+      - prompt: "Wie viel Liter Glühwein wurden im Jahr 2025 in Deutschland getrunken?"
+        options: ["Rund 50 Millionen Liter", "Rund 80 Millionen Liter", "Rund 110 Millionen Liter"]
+        answer: "Rund 50 Millionen Liter"
+
+      - prompt: "Für welches Element im Periodensystem steht das Symbol Pb?"
+        options: ["Palladium", "Quecksilber", "Blei"]
+        answer: "Blei"
+
+      - prompt: "Welches Land gewann die allererste Fußball-Weltmeisterschaft im Jahr 1930?"
+        options: ["Uruguay", "Portugal", "Paraguay"]
+        answer: "Uruguay"
+
+      - prompt: "Aus welchem Adelshaus stammte der letzte deutsche Kaiser Wilhelm II.?"
+        options: ["Habsburg", "Welfen", "Hohenzollern"]
+        answer: "Hohenzollern"
+
   # ------------------------------------------------------------------
   - title: "Musikrunde"
-    subtitle: "Runde 2"
-    intro: "Hört genau hin: Wer singt das?"
     questions:
       # Song: "I Want You" – Savage Garden (YouTube: 4QwZi9-7i5s)
       - prompt: "Wer singt diesen Song?"
@@ -52,24 +71,89 @@ rounds:
         start: 0
         end: 30
         options:
-          - { label: "Falsche Band 1", image: "runde-2/falsch-1.jpg" }
+          - { label: "Go 2", image: "runde-2/go-2.jpg" }
           - { label: "Savage Garden", image: "runde-2/savage-garden.jpg" }
-          - { label: "Falsche Band 2", image: "runde-2/falsch-2.jpg" }
+          - { label: "NSYNC", image: "runde-2/nsync-beispiel.jpg" }
         answer: "Savage Garden"
+
+      # Song: "When We Were Young" – Take That (https://youtu.be/MlVw6eGpY5g)
+      - prompt: "Von welcher Boygroup ist folgender Song?"
+        audio: "runde-2/take-that-when-we-were-young.m4a"
+        start: 0
+        end: 45
+        options:
+          - { label: "Take That", image: "runde-2/take-that.jpg" }
+          - { label: "Backstreet Boys", image: "runde-2/backstreet-boys.jpg" }
+          - { label: "NSYNC", image: "runde-2/nsync.jpg" }
+        answer: "Take That"
+        reveal: { video: "runde-2/take-that-when-we-were-young.mp4", start: 30, end: 45 }
+
+      # Song: "Rock You Like a Hurricane" – Scorpions (https://youtu.be/6yP1tcy9a10)
+      - prompt: "Von welcher Band ist dieser Song?"
+        audio: "runde-2/scorpions-rock-you-like-a-hurricane.m4a"
+        start: 30
+        end: 66
+        options:
+          # Foto: Wikimedia Commons, „GNR London Stadium 2017 3 (cropped)“, CC BY 2.0
+          - { label: "Guns N’ Roses", image: "runde-2/guns-n-roses.jpg" }
+          - { label: "Kiss", image: "runde-2/kiss.jpg" }
+          - { label: "Scorpions", image: "runde-2/scorpions.jpg" }
+        answer: "Scorpions"
+        reveal: { video: "runde-2/scorpions-rock-you-like-a-hurricane.mp4", start: 65, end: 84 }
+
+      # Song: "Skandal im Sperrbezirk" – Spider Murphy Gang (https://youtu.be/Hti2d9R1YWU)
+      - prompt: "Welche Band ist gesucht?"
+        audio: "runde-2/spider-murphy-gang-skandal-im-sperrbezirk.m4a"
+        start: 35
+        end: 65
+        options:
+          - { label: "Die Flippers", image: "runde-2/flippers.jpg" }
+          - { label: "Münchener Freiheit", image: "runde-2/muenchener-freiheit.jpg" }
+          - { label: "Spider Murphy Gang", image: "runde-2/spider-murphy-gang.jpg" }
+        answer: "Spider Murphy Gang"
+        reveal: { video: "runde-2/spider-murphy-gang-skandal-im-sperrbezirk.mp4", start: 65, end: 80 }
+
+      # Song: "The Fate of Ophelia" – Taylor Swift (https://youtu.be/ko70cExuzZM)
+      - prompt: "Von welcher Sängerin ist der folgende Song?"
+        audio: "runde-2/taylor-swift-the-fate-of-ophelia.m4a"
+        start: 15
+        end: 50
+        options:
+          - { label: "Meghan Trainor", image: "runde-2/meghan-trainor.jpg" }
+          - { label: "Taylor Swift", image: "runde-2/taylor-swift.jpg" }
+          - { label: "Sabrina Carpenter", image: "runde-2/sabrina-carpenter.jpg" }
+        answer: "Taylor Swift"
+        reveal: { video: "runde-2/taylor-swift-the-fate-of-ophelia.mp4", start: 50, end: 80 }
 
   # ------------------------------------------------------------------
   - title: "Rund um die Welt"
-    subtitle: "Runde 3"
-    intro: "Geographie, Flaggen, Sprachen & Länder – Antworten selbst eintippen!"
     questions:
       - prompt: "Welches asiatische Land wird gesucht?"
         image: "runde-3/vietnam.png"
         answer: "Vietnam"
 
+      - prompt: "Woher kommt diese Person gebürtig?"
+        image: "runde-3/howard-carpendale.jpg"
+        answer: "Durban, Südafrika (Howard Carpendale)"
+
+      - prompt: "Zu welchem Land gehört diese Flagge?"
+        image: "runde-3/elfenbeinkueste.jpg"
+        answer: "Elfenbeinküste (Côte d’Ivoire)"
+
+      - prompt: "Welches Land wird hier gesucht?"
+        image: "runde-3/neuseeland.jpg"
+        answer: "Neuseeland"
+
+      - prompt: "Welches Land hat die meisten Zeitzonen?"
+        answer: "Frankreich (insgesamt 12 Zeitzonen)"
+        reveal: { image: "runde-3/frankreich-ueberseegebiete.jpg" }
+
+      - prompt: "Wo kommt dieser Schauspieler gebürtig her?"
+        image: "runde-3/ryan-reynolds.jpg"
+        answer: "Vancouver, British Columbia, Kanada (Ryan Reynolds)"
+
   # ------------------------------------------------------------------
   - title: "Nerd-Runde"
-    subtitle: "Runde 4"
-    intro: "Serien, Filme & Games"
     questions:
       # Quelle: https://youtu.be/1HE4OFoezVg  (Einspieler: 30 Sekunden)
       - prompt: "Welche Videospiel-Reihe wird gesucht?"
@@ -79,9 +163,7 @@ rounds:
         answer: "Assassin's Creed (Track: „Fight Club“ aus Assassin's Creed III)"
 
   # ------------------------------------------------------------------
-  - title: "Zitate raten"
-    subtitle: "Runde 5"
-    intro: "Aus welchem Film oder welcher Serie stammt das Zitat?"
+  - title: "Filmdialoge raten"
     questions:
       # Quelle: https://youtu.be/6IHg_37lXSY  (Einspieler von 1:15 bis 1:40)
       # Nur Ton, damit das Bild den Film nicht verrät.
@@ -91,12 +173,43 @@ rounds:
         end: 100
         answer: "Gladiator"
 
+      # Quelle: https://youtu.be/PCAKroSl9vk  (Einspieler 0:39–0:44, Auflösung gleich mit Bild)
+      - prompt: "Woher stammt dieses Zitat?"
+        audio: "runde-5/findet-nemo.m4a"
+        start: 39
+        end: 44
+        answer: "Findet Nemo"
+        reveal: { video: "runde-5/findet-nemo.mp4", start: 39, end: 44 }
+
+      # Quelle: https://youtu.be/uwEXHEuItiQ  (Einspieler 2:48–3:02, Auflösung gleich mit Bild)
+      - prompt: "Woher kommt folgendes Zitat?"
+        audio: "runde-5/fight-club.m4a"
+        start: 168
+        end: 182
+        answer: "Fight Club"
+        reveal: { video: "runde-5/fight-club.mp4", start: 168, end: 182 }
+
+      # Quelle: https://youtu.be/WFhc0KIRM_o  (Einspieler 0:28–1:02 ohne Bild, Auflösung mit Bild)
+      - prompt: "Welcher Film wird gesucht?"
+        audio: "runde-5/the-dark-knight.m4a"
+        start: 28
+        end: 61.5   # bei 1:02 kommt im Video schon die Texttafel „Zitat 3“
+        answer: "The Dark Knight"
+        reveal: { video: "runde-5/the-dark-knight.mp4", start: 28, end: 61.5 }
+
+      # Quelle: https://youtu.be/ikrwZPRu3jQ  (Einspieler 2:45–3:29, Auflösung mit Bild)
+      - prompt: "Woher stammt dieser Dialog?"
+        audio: "runde-5/die-verurteilten.m4a"
+        start: 165
+        end: 209
+        answer: "Die Verurteilten (The Shawshank Redemption)"
+        reveal: { video: "runde-5/die-verurteilten.mp4", start: 165, end: 209 }
+
   # ------------------------------------------------------------------
   #  Expertenrunde: jeder Durchgang ist eine eigene "Runde" im Ablauf.
-  #  Erste Frage = Thema erraten, danach 5 Stufen mit steigenden Punkten.
+  #  Erste Frage = Beispiel (0 Punkte), dann Thema erraten, danach 5 Stufen.
   - title: "Expertenrunde"
     subtitle: "Durchgang 1"
-    intro: "Erst das Thema erraten – dann wird’s mit jeder Frage kniffliger."
     questions:
       # Quelle: https://youtu.be/f0FIdLyawrQ  (Einspieler volle Länge)
       - label: "Welches Thema?"

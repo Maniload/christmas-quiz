@@ -11,17 +11,25 @@ const OptionSchema = z.union([
   z.object({ label: z.string().min(1), image: z.string().optional() }).strict(),
 ]);
 
+const MediaFields = {
+  image: z.string().optional(),
+  audio: z.string().optional(),
+  video: z.string().optional(),
+  start: z.number().min(0).optional(),
+  end: z.number().positive().optional(),
+};
+
+/** Media shown with the solution, e.g. the music video for a song that was only heard. */
+const RevealSchema = z.object(MediaFields).strict();
+
 const QuestionSchema = z
   .object({
     prompt: z.string().min(1),
     label: z.string().optional(),
     options: z.array(OptionSchema).min(2).max(4).optional(),
     answer: z.union([z.string(), z.number()]).transform(String),
-    image: z.string().optional(),
-    audio: z.string().optional(),
-    video: z.string().optional(),
-    start: z.number().min(0).optional(),
-    end: z.number().positive().optional(),
+    ...MediaFields,
+    reveal: RevealSchema.optional(),
     points: z.number().min(0).optional(),
   })
   .strict();
@@ -59,10 +67,14 @@ export interface Question {
   prompt: string;
   label?: string;
   media?: Media;
+  /** Replaces `media` on the TV once the solution is shown. */
+  revealMedia?: Media;
   options?: { label: string; image?: string }[];
   correctIndex?: number;
   correctText: string;
   points: number;
+  /** First question of each round: for illustration only, gives no points. */
+  example: boolean;
 }
 
 export interface Round {
@@ -123,6 +135,26 @@ export function loadQuiz(contentDir: string): LoadedContent {
     return `/m/${id}`;
   };
 
+  type MediaInput = z.infer<typeof RevealSchema>;
+  const parseMedia = (src: MediaInput, where: string): Media | undefined => {
+    const kinds = (['image', 'audio', 'video'] as const).filter((k) => src[k]);
+    if (kinds.length > 1) errors.push(`• ${where}: nur eins von image/audio/video erlaubt`);
+    if ((src.start !== undefined || src.end !== undefined) && !(src.audio || src.video)) {
+      errors.push(`• ${where}: start/end nur bei audio oder video möglich`);
+    }
+    if (src.start !== undefined && src.end !== undefined && src.end <= src.start) {
+      errors.push(`• ${where}: end muss größer als start sein`);
+    }
+    if (!kinds.length) return undefined;
+    const kind = kinds[0];
+    const m: Media = { kind, url: registerMedia(src[kind]!, where) };
+    if (kind !== 'image') {
+      m.start = src.start;
+      m.end = src.end;
+    }
+    return m;
+  };
+
   const rounds: Round[] = data.rounds.map((r, ri) => ({
     title: r.title,
     subtitle: r.subtitle,
@@ -130,31 +162,19 @@ export function loadQuiz(contentDir: string): LoadedContent {
     questions: r.questions.map((q, qi) => {
       const where = `Runde ${ri + 1} ("${r.title}"), Frage ${qi + 1}`;
 
-      const mediaFields = (['image', 'audio', 'video'] as const).filter((k) => q[k]);
-      if (mediaFields.length > 1) errors.push(`• ${where}: nur eins von image/audio/video erlaubt`);
-      let m: Media | undefined;
-      if (mediaFields.length) {
-        const kind = mediaFields[0];
-        m = { kind, url: registerMedia(q[kind]!, where) };
-        if (kind !== 'image') {
-          m.start = q.start;
-          m.end = q.end;
-        }
-      }
-      if ((q.start !== undefined || q.end !== undefined) && !(q.audio || q.video)) {
-        errors.push(`• ${where}: start/end nur bei audio oder video möglich`);
-      }
-      if (q.start !== undefined && q.end !== undefined && q.end <= q.start) {
-        errors.push(`• ${where}: end muss größer als start sein`);
-      }
+      const m = parseMedia(q, where);
+      const revealMedia = q.reveal && parseMedia(q.reveal, `${where}, reveal`);
+      if (q.reveal && !revealMedia) errors.push(`• ${where}, reveal: image, audio oder video fehlt`);
 
       const base = {
         key: `${ri}-${qi}`,
         prompt: q.prompt,
         label: q.label,
         media: m,
+        revealMedia,
         correctText: q.answer,
-        points: q.points ?? data.defaults.points,
+        example: qi === 0,
+        points: qi === 0 ? 0 : (q.points ?? data.defaults.points),
       };
 
       if (!q.options) return { ...base, type: 'text' as const };

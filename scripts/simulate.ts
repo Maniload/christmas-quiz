@@ -1,7 +1,7 @@
 // End-to-end smoke test: one host + 3 players play through the whole quiz.
 // Usage: npx tsx scripts/simulate.ts [url] [pin]
 import { io, type Socket } from 'socket.io-client';
-import type { ClientToServer, HostAction, HostState, PlayerState, ServerToClient } from '../shared/types.ts';
+import type { ClientToServer, HostAction, HostState, PlayerState, ScreenState, ServerToClient } from '../shared/types.ts';
 
 const URL = process.argv[2] ?? 'http://localhost:3000';
 const PIN = process.argv[3] ?? '1234';
@@ -16,6 +16,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const assert = (cond: unknown, msg: string) => {
   if (!cond) throw new Error(`❌ ${msg}`);
 };
+
+const screen = await connect();
+let ss!: ScreenState;
+screen.on('state:screen', (s) => (ss = s));
+screen.emit('screen:hello');
 
 const host = await connect();
 let hs!: HostState;
@@ -52,13 +57,16 @@ await wait(100);
 assert(hs.players.length >= 3, 'host sees players');
 
 let qCount = 0;
+let expected = 0; // points Anna should have (non-example questions only)
 while (hs.phase !== 'finished') {
   if (hs.phase === 'question') {
     qCount++;
     const q = hs.question!;
-    // Anna always right (for choice), Ben wrong, Cleo silent
+    // Anna always right, Ben wrong, Cleo silent. Picture options have no label → graded by the host below.
+    const correctIdx = q.options?.findIndex((o) => o.label === hs.correctText) ?? -1;
+    const hostGrades = q.type === 'text' || correctIdx < 0;
     for (const [i, p] of players.slice(0, 2).entries()) {
-      const value = q.type === 'choice' ? (i === 0 ? q.options!.findIndex((o) => o.label === hs.correctText) : (q.options!.findIndex((o) => o.label === hs.correctText) + 1) % q.options!.length) : i === 0 ? hs.correctText! : 'Keine Ahnung';
+      const value = q.type === 'choice' ? (i === 0 ? Math.max(0, correctIdx) : (Math.max(0, correctIdx) + 1) % q.options!.length) : i === 0 ? hs.correctText! : 'Keine Ahnung';
       const r = await p.s.emitWithAck('player:answer', { key: q.key, value });
       assert(r.ok, `answer ${q.key}`);
     }
@@ -67,13 +75,22 @@ while (hs.phase !== 'finished') {
     assert(!('correctText' in (players[0].state ?? {})), 'player state has no solution');
     await act({ type: 'next' }); // close
     assert((hs.phase as string) === 'closed', 'closed');
+    assert(ss.answers?.some((a) => a.name === 'Anna' && a.answer !== null), 'TV shows answers after closing');
+    assert(!ss.solution && ss.answers!.every((a) => a.correct === undefined), 'TV hides solution before reveal');
     // late answer rejected
     const late = await players[2].s.emitWithAck('player:answer', { key: q.key, value: 0 });
     assert(!late.ok, 'late answer rejected');
-    if (q.type === 'text') await act({ type: 'setGrade', playerId: hs.answers.find((a) => a.name === 'Anna')!.playerId, correct: true });
+    if (hostGrades) {
+      await act({ type: 'setGrade', playerId: hs.answers.find((a) => a.name === 'Anna')!.playerId, correct: true });
+      await act({ type: 'setGrade', playerId: hs.answers.find((a) => a.name === 'Ben')!.playerId, correct: false });
+    }
+    assert(ss.answers!.every((a) => a.correct === undefined), 'grading does not leak to TV before reveal');
     await act({ type: 'next' }); // reveal
     assert(players[0].state?.myResult?.correct === true, `Anna correct on ${q.key}`);
     assert(players[1].state?.myResult?.correct === false, `Ben wrong on ${q.key}`);
+    assert(ss.solution?.correctText === hs.correctText, 'TV shows solution after reveal');
+    if (q.example) assert(players[0].state?.myResult?.points === 0, 'example gives no points');
+    else expected += q.points;
     continue;
   }
   await act({ type: 'next' });
@@ -81,9 +98,9 @@ while (hs.phase !== 'finished') {
 
 const anna = hs.players.find((p) => p.name === 'Anna')!;
 const ben = hs.players.find((p) => p.name === 'Ben')!;
-console.log(`Fragen gespielt: ${qCount}`, hs.players.map((p) => `${p.name}=${p.score}`).join(' '));
+console.log(`Fragen gespielt: ${qCount}, erwartet für Anna: ${expected} P`, hs.players.map((p) => `${p.name}=${p.score}`).join(' '));
 assert(ben.score === 0, 'Ben has 0');
-assert(anna.score > 0, 'Anna has points');
+assert(anna.score === expected, `Anna scored only on non-example questions (${anna.score} vs ${expected})`);
 
 // Reconnect with token
 players[0].s.disconnect();

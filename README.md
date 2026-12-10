@@ -10,11 +10,13 @@ Party-Quiz: Fragen laufen auf dem TV, Spieler antworten am Handy, die Hosts steu
 
 ## Ablauf
 
-Lobby → Rundenintro → Frage → **Antworten schließen** (Host) → **Auflösung** → … → Zwischenstand → … → Endergebnis
+Lobby → Rundenintro → Beispielfrage → Frage → **Antworten schließen & zeigen** (Host) → **Lösung zeigen** (Host) → … → Zwischenstand → … → Endergebnis
 
+- **Beispielfrage**: Die erste Frage jeder Runde dient zur Veranschaulichung und gibt keine Punkte.
+- **Erst Antworten, dann Lösung**: Nach dem Schließen zeigt der TV, was die Spieler geantwortet haben. Die Lösung erscheint erst, wenn der Host sie aufdeckt.
 - **Multiple Choice** wird automatisch bewertet. Die Hosts können das trotzdem umschalten.
 - **Kein Zeitlimit**: Eine Frage bleibt offen, bis der Host sie schließt. Bei Bedarf lässt sie sich wieder öffnen.
-- **Freitext**: Nach dem Schließen sehen die Hosts alle Antworten und tippen an, wer richtig liegt. Erst danach wird aufgelöst.
+- **Freitext**: Während die Antworten auf dem TV stehen, tippen die Hosts an, wer richtig liegt. Die Bewertung ist erst nach dem Aufdecken auf dem TV zu sehen.
 - Spieler können ihre Antwort ändern, solange die Frage offen ist.
 - Feste Punkte, die sich pro Frage über `points` einstellen lassen.
 - Ein Handy-Reload oder ein Server-Neustart ist kein Problem: Spieler und Spielstand bleiben erhalten.
@@ -32,14 +34,15 @@ Auf dem Server: Datei ändern, dann im Host-Panel **„Inhalte neu laden“** dr
 Tipps:
 - Audio und Video: mp3, m4a, mp4 oder webm. Mit `start`/`end` (Sekunden) spielt ihr nur einen Ausschnitt ab.
 - Dateinamen dürfen die Lösung verraten, denn Spieler sehen nur gehashte URLs.
-- Expertenrunde: Jeder Durchgang ist eine eigene Runde in der YAML. Die erste Frage ist „Thema erraten“, danach kommen `label: "Stufe 1"` usw. mit steigenden `points`.
+- Mit `reveal:` bekommt eine Frage ein eigenes Bild, Audio oder Video für die Auflösung, z. B. das Musikvideo zum Song: `reveal: { video: "runde-2/song.mp4", start: 30, end: 45 }`. Es ersetzt dann das Medium der Frage und startet automatisch.
+- Expertenrunde: Jeder Durchgang ist eine eigene Runde in der YAML. Erste Frage = Beispiel, dann „Thema erraten“, danach `label: "Stufe 1"` usw. mit steigenden `points`.
 
 ## Lokal entwickeln
 
 ```bash
 npm install
 npm run dev          # Server :3000 + Vite :5173  → http://localhost:5173/screen
-npm run bots -- http://localhost:5173 6   # 6 Test-Spieler, die zufällig antworten
+npm run bots -- http://localhost:5173 3   # 3 Test-Spieler, die zufällig antworten
 npm run simulate -- http://localhost:3000 <PIN>   # automatischer Komplett-Durchlauf
 npm run typecheck
 ```

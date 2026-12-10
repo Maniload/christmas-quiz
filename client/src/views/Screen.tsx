@@ -1,5 +1,6 @@
+import { motion, MotionConfig, type Transition } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { PlayerSummary, ScreenState } from '../../../shared/types.ts';
 import { MediaPlayer, OptionCard, Snow } from '../components.tsx';
 import { socket, useConnected, useOnConnect } from '../socket.ts';
@@ -28,7 +29,7 @@ export function Screen() {
       >
         <Snow />
         <h1 className="title">🎄 {state?.title ?? 'Weihnachtsquiz'}</h1>
-        <p className="hint">Klicken, um zu starten (aktiviert Ton &amp; Vollbild)</p>
+        <p className="hint">Klicken für Ton &amp; Vollbild</p>
       </div>
     );
   }
@@ -60,11 +61,11 @@ function ScreenContent({ s }: { s: ScreenState }) {
     case 'question':
     case 'closed':
     case 'reveal':
-      return <QuestionScreen s={s} />;
+      return <QuestionScreen key={s.question!.key} s={s} />;
     case 'scoreboard':
       return (
         <div className="screen__center">
-          <div className="kicker">Zwischenstand nach {s.round?.title}</div>
+          <div className="kicker">Zwischenstand</div>
           <Ranking players={s.players} />
         </div>
       );
@@ -83,11 +84,16 @@ function Lobby({ s }: { s: ScreenState }) {
           Mitspielen: <strong>{joinUrl.replace(/^https?:\/\//, '')}</strong>
         </p>
         <div className="chips">
-          {s.players.length === 0 && <span className="muted">Noch niemand da …</span>}
           {s.players.map((p) => (
-            <span key={p.id} className={`chip chip--big ${p.connected ? '' : 'chip--off'}`}>
+            <motion.span
+              key={p.id}
+              layout
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className={`chip chip--big ${p.connected ? '' : 'chip--off'}`}
+            >
               {p.name}
-            </span>
+            </motion.span>
           ))}
         </div>
       </div>
@@ -98,93 +104,117 @@ function Lobby({ s }: { s: ScreenState }) {
   );
 }
 
+/** Movement of elements to their new place (badges flying to the answers, content re-centering). */
+const MOVE: Transition = { type: 'spring', stiffness: 170, damping: 26 };
+const FADE_IN = { initial: { opacity: 0 }, animate: { opacity: 1 } };
+/** New content waits until what's already there has moved out of the way. */
+const FADE_IN_LATE = { ...FADE_IN, transition: { opacity: { duration: 0.3, delay: 0.3 } } };
+
 function QuestionScreen({ s }: { s: ScreenState }) {
   const q = s.question!;
-  const reveal = s.reveal;
+  const { answers, solution } = s;
+  // With the solution, its own media (e.g. the music video) replaces the question's.
+  const media = solution?.media ?? q.media;
   // Audio with answer options plays invisibly, so the options get the whole space.
-  const hiddenAudio = q.media?.kind === 'audio' && q.type === 'choice';
-  const hasMedia = !!q.media && !hiddenAudio;
+  const hiddenAudio = media?.kind === 'audio' && q.type === 'choice';
+  const hasMedia = !!media && !hiddenAudio;
+  // A solution picture or video gets the left side, the answers move to the right of it.
+  const split = !!solution?.media && solution.media.kind !== 'audio';
   const imageOptions = q.options?.some((o) => o.image);
 
+  // Once closed, a player's badge moves from the bar to their answer. Players without an
+  // answer to a choice question have no option to go to, so they stay in the bar.
+  const placed = new Set(
+    (answers ?? []).filter((a) => q.type === 'text' || a.choice !== undefined).map((a) => a.playerId),
+  );
+  const barOrder = new Map(s.players.map((p, i) => [p.id, i]));
+  const badge = (playerId: string, content: ReactNode, className = '') => (
+    <PlayerBadge key={playerId} id={`${q.key}:${playerId}`} delay={0.08 * (barOrder.get(playerId) ?? 0)} className={className}>
+      {content}
+    </PlayerBadge>
+  );
+
   return (
-    <div className="qscreen">
-      <header className="qscreen__head">
-        <span>{s.round?.title}</span>
-        <span>
-          {q.label ?? `Frage ${q.number} / ${q.count}`} · {q.points} {q.points === 1 ? 'Punkt' : 'Punkte'}
-        </span>
-      </header>
+    <MotionConfig transition={MOVE} reducedMotion="user">
+      <motion.div className="qscreen" {...FADE_IN}>
+        <div className="qscreen__main">
+          <motion.h1 layout="position" className={`qscreen__prompt ${q.prompt.length > 110 ? 'qscreen__prompt--long' : ''}`}>
+            {q.prompt}
+          </motion.h1>
 
-      <h1 className="qscreen__prompt">{q.prompt}</h1>
+          <div className={`qscreen__body ${hasMedia ? 'has-media' : ''} ${split ? 'is-split' : ''}`}>
+            {media && hiddenAudio && <MediaPlayer key={media.url} media={media} control={s.media} visualizer={false} />}
+            {media && !hiddenAudio && (
+              <motion.div layout="position" className="qscreen__media">
+                <MediaPlayer key={media.url} media={media} control={s.media} />
+              </motion.div>
+            )}
 
-      <div className={`qscreen__body ${hasMedia ? 'has-media' : ''}`}>
-        {q.media && hiddenAudio && <MediaPlayer media={q.media} control={s.media} visualizer={false} />}
-        {q.media && !hiddenAudio && (
-          <div className="qscreen__media">
-            <MediaPlayer media={q.media} control={s.media} />
+            {q.type === 'choice' && (
+              <motion.div
+                layout="position"
+                className={`options ${imageOptions ? 'options--images' : ''} options--n${q.options!.length} ${answers ? 'has-answers' : ''}`}
+              >
+                {q.options!.map((o, i) => (
+                  <OptionCard
+                    key={i}
+                    index={i}
+                    option={o}
+                    state={solution ? (solution.correctIndex === i ? 'correct' : 'wrong') : undefined}
+                    pickers={(answers ?? []).filter((r) => r.choice === i).map((r) => badge(r.playerId, r.name))}
+                    caption={solution?.optionLabels?.[i]}
+                  />
+                ))}
+              </motion.div>
+            )}
+
+            {q.type === 'text' && answers && (
+              <motion.div layout="position" className="textreveal">
+                {solution && (
+                  <motion.div layout="position" className="textreveal__answer" {...FADE_IN_LATE}>
+                    {solution.correctText}
+                  </motion.div>
+                )}
+                <ul className={`textreveal__list ${answers.length > 4 ? 'textreveal__list--cols' : ''}`}>
+                  {answers.map((r) => (
+                    <motion.li
+                      key={r.playerId}
+                      layout="position"
+                      className={r.correct === undefined ? '' : r.correct ? 'is-correct' : 'is-wrong'}
+                    >
+                      {/* The row fades in late, but not the badge: it is visible while it flies in. */}
+                      <motion.span className="textreveal__bg" {...FADE_IN_LATE} />
+                      {badge(r.playerId, r.name)}
+                      <motion.span className="textreveal__given" {...FADE_IN_LATE}>
+                        {r.answer ?? '—'}
+                      </motion.span>
+                    </motion.li>
+                  ))}
+                </ul>
+              </motion.div>
+            )}
           </div>
-        )}
+        </div>
 
-        {q.type === 'choice' && (
-          <div className={`options ${imageOptions ? 'options--images' : ''} options--n${q.options!.length}`}>
-            {q.options!.map((o, i) => (
-              <OptionCard
-                key={i}
-                index={i}
-                option={o}
-                state={reveal ? (reveal.correctIndex === i ? 'correct' : 'wrong') : undefined}
-                pickers={reveal?.results.filter((r) => r.choice === i).map((r) => r.name)}
-                caption={reveal?.correctIndex === i ? reveal.correctText : undefined}
-              />
-            ))}
+        {/* Always rendered (with a reserved height), so the content doesn't shift when badges leave it. */}
+        <footer className="answered">
+          <div className="chips">
+            {s.players
+              .filter((p) => !placed.has(p.id))
+              .map((p) => badge(p.id, `${p.answered ? '✓ ' : ''}${p.name}`, p.answered ? 'chip--done' : ''))}
           </div>
-        )}
-
-        {q.type === 'text' && reveal && (
-          <div className="textreveal">
-            <div className="textreveal__answer">
-              <span className="muted">Richtig:</span> {reveal.correctText}
-            </div>
-            <ul className="textreveal__list">
-              {reveal.results.map((r) => (
-                <li key={r.playerId} className={r.correct ? 'is-correct' : 'is-wrong'}>
-                  <span className="textreveal__name">{r.name}</span>
-                  <span className="textreveal__given">{r.answer ?? '—'}</span>
-                  <span className="textreveal__mark">{r.correct ? `✓ +${r.points}` : '✗'}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {q.type === 'text' && !reveal && !hasMedia && (
-          <div className="screen__center">
-            <p className="hint">✍️ Antwort auf dem Handy eintippen</p>
-          </div>
-        )}
-      </div>
-
-      {!reveal && <AnsweredBar players={s.players} closed={s.phase === 'closed'} />}
-    </div>
+        </footer>
+      </motion.div>
+    </MotionConfig>
   );
 }
 
-function AnsweredBar({ players, closed }: { players: PlayerSummary[]; closed: boolean }) {
-  const done = players.filter((p) => p.answered).length;
+/** A player's badge. Rendered with the same layoutId in the bar and at the answer, so it flies over. */
+function PlayerBadge({ id, delay, className, children }: { id: string; delay: number; className: string; children: ReactNode }) {
   return (
-    <footer className="answered">
-      <span className="answered__count">
-        {closed ? '🔒 Antworten geschlossen' : `${done} / ${players.length} haben geantwortet`}
-      </span>
-      <div className="chips">
-        {players.map((p) => (
-          <span key={p.id} className={`chip ${p.answered ? 'chip--done' : ''}`}>
-            {p.answered ? '✓ ' : ''}
-            {p.name}
-          </span>
-        ))}
-      </div>
-    </footer>
+    <motion.span layoutId={id} className={`chip ${className}`} transition={{ ...MOVE, delay }}>
+      {children}
+    </motion.span>
   );
 }
 

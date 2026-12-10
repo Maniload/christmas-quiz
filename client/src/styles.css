@@ -38,6 +38,16 @@ body {
 
 h1,
 h2,
+h3,
+.title,
+.qscreen__prompt,
+.pq__prompt,
+.podium__names,
+.textreveal__answer {
+  text-wrap: balance;
+}
+h1,
+h2,
 h3 {
   margin: 0 0 0.4em;
 }
@@ -172,7 +182,10 @@ h2,
   gap: 0.5em;
 }
 .chip {
+  display: inline-block;
   padding: 0.3em 0.8em;
+  line-height: 1.3;
+  white-space: nowrap;
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--card-border);
@@ -180,7 +193,6 @@ h2,
 }
 .chip--big {
   font-size: clamp(1.1rem, 2vw, 1.8rem);
-  animation: pop 0.4s ease-out;
 }
 .chip--off {
   opacity: 0.4;
@@ -252,9 +264,20 @@ button.answer {
   line-height: 1.2;
 }
 .answer__pickers {
-  font-size: 0.6em;
-  font-weight: 600;
-  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  min-height: calc(1.3em + 0.6em + 2px); /* one badge row, reserved before anyone arrives */
+  font-size: 0.7em;
+}
+.answer--photo .answer__pickers {
+  justify-content: center;
+}
+/* player badges sitting on a paper card */
+.answer .chip {
+  background: var(--ink);
+  border-color: transparent;
+  color: var(--paper);
 }
 
 .answer.is-correct {
@@ -391,32 +414,43 @@ body[data-view='screen'] {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2.5vh;
+  gap: 4vh;
   min-height: 0;
+  padding: 5vh 4vw; /* adds to the screen padding: more room to the edges */
   position: relative;
   z-index: 1;
 }
-.qscreen__head {
+/* Prompt + content, vertically centered in the space above the answered bar. */
+.qscreen__main {
+  flex: 1;
+  min-height: 0;
   display: flex;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: clamp(1rem, 1.6vw, 1.6rem);
-  font-weight: 600;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2.5vh;
 }
 .qscreen__prompt {
   font-size: clamp(1.8rem, 3.6vw, 3.6rem);
   text-align: center;
   line-height: 1.2;
+  margin: 0;
+}
+.qscreen__prompt--long {
+  font-size: clamp(1.5rem, 2.8vw, 2.8rem);
 }
 .qscreen__body {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 3vh;
+  gap: 2.5vh;
 }
-.qscreen__media {
-  flex: 1;
+.qscreen__body > * {
+  flex-shrink: 0;
+}
+/* Only the media shrinks when space runs out. */
+.qscreen__body > .qscreen__media {
+  flex: 0 1 auto;
   min-height: 0;
   display: flex;
   justify-content: center;
@@ -470,14 +504,28 @@ body[data-view='screen'] {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 2.5vh 2.5vw;
+  padding-block: 2vh; /* room for the enlarged correct card and its check badge */
   font-size: clamp(1.2rem, 2.4vw, 2.4rem);
 }
-.qscreen__body:not(.has-media) .options {
-  flex: 1;
-  align-content: center;
-}
 .options:not(.options--images) .answer {
-  min-height: 15vh;
+  min-height: 13vh;
+}
+/* Text options on the TV: badges sit at the right end of the option's row. */
+.options:not(.options--images) .answer {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+.options:not(.options--images) .answer__pickers {
+  justify-content: flex-end;
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* the option keeps its line; the badges wrap beside it instead (long team names) */
+.options:not(.options--images) .answer__row {
+  flex-shrink: 0;
+  max-width: 55%;
 }
 .options--n3:not(.options--images) {
   grid-template-columns: 1fr;
@@ -486,17 +534,25 @@ body[data-view='screen'] {
 }
 .options--images {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 0 4vw;
+  padding-inline: 4vw;
 }
 .options--images.options--n2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 0 14vw;
+  padding-inline: 14vw;
 }
 .options--images.options--n4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .options--images .answer__img {
   max-height: 32vh;
+  transition: max-height 0.5s ease;
+}
+/* Room for the badges: with three teams on one photo the card would reach into the bar. */
+.options--images.has-answers .answer__img {
+  max-height: 22vh;
+}
+.options--images .answer__pickers {
+  font-size: 0.6em;
 }
 .has-media .options--images .answer__img {
   max-height: 22vh;
@@ -514,10 +570,68 @@ body[data-view='screen'] {
   transform: rotate(0) scale(0.95);
 }
 
+/* Solution with its own picture or video: that on the left, the answers in a column on the right. */
+.qscreen__body.is-split {
+  flex-direction: row;
+  align-items: center;
+  gap: 3vw;
+}
+.qscreen__body.is-split > .qscreen__media {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.is-split > .options,
+.is-split > .textreveal {
+  flex: 0 0 34vw;
+  width: 34vw;
+  margin: 0;
+}
+.is-split > .options {
+  grid-template-columns: 1fr;
+  padding: 0;
+  gap: 2vh;
+  font-size: clamp(1rem, 1.8vw, 1.8rem);
+}
+.is-split .textreveal__list,
+.is-split .textreveal__list--cols {
+  grid-template-columns: 1fr;
+}
+/* next to a picture or video there's no room beside long team names: badge on top, answer below */
+.is-split .textreveal__list li {
+  grid-column: auto;
+  grid-template-columns: 1fr;
+  row-gap: 0.25em;
+}
+/* photo cards become rows: photo left, letter/name and the players' badges right */
+.is-split .answer--photo {
+  display: grid;
+  grid-template-columns: 9vw 1fr;
+  grid-template-rows: 1fr auto;
+  column-gap: 1vw;
+  row-gap: 0.4em;
+  align-items: center;
+  padding: 0.5em;
+}
+.is-split .answer--photo .answer__img {
+  grid-row: 1 / 3;
+  aspect-ratio: 4 / 3;
+  max-height: none;
+}
+.is-split .answer--photo .answer__row {
+  justify-content: flex-start;
+  align-self: end;
+}
+.is-split .answer--photo .answer__pickers {
+  justify-content: flex-start;
+  align-self: start;
+}
+
 .textreveal {
   display: flex;
   flex-direction: column;
   gap: 2vh;
+  width: min(1100px, 100%);
+  margin: 0 auto;
   font-size: clamp(1.2rem, 2.2vw, 2.2rem);
 }
 .textreveal__answer {
@@ -531,46 +645,61 @@ body[data-view='screen'] {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1vh 2vw;
+  /* badge | answer – shared by all rows (subgrid), so the answers line up */
+  grid-template-columns: auto 1fr;
+  gap: 1.2vh 2vw;
+}
+/* only with many players; the layout is made for about three */
+.textreveal__list--cols {
+  grid-template-columns: repeat(2, auto 1fr);
 }
 .textreveal__list li {
+  grid-column: span 2;
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 1em;
+  grid-template-columns: subgrid;
+  column-gap: 1em;
   align-items: center;
-  padding: 0.5em 0.9em;
-  border-radius: 10px;
-  background: var(--card);
-  animation: pop 0.4s ease-out both;
+  padding: 0.35em 0.6em;
+  position: relative;
+  isolation: isolate; /* keeps the background layer inside the row */
 }
-.textreveal__list li.is-correct {
+.textreveal__bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 12px;
+  background: var(--card);
+  transition: background-color 0.3s;
+}
+.textreveal__list li.is-correct .textreveal__bg {
   background: color-mix(in srgb, var(--ok) 40%, transparent);
 }
-.textreveal__list li.is-wrong {
+.textreveal__list li.is-wrong .textreveal__bg {
   background: color-mix(in srgb, var(--bad) 25%, transparent);
 }
-.textreveal__name {
-  font-weight: 700;
+.textreveal .chip {
+  justify-self: start; /* keep its own width, so it doesn't stretch while flying in */
+  font-size: 0.75em;
+  background: var(--paper);
+  border-color: transparent;
+  color: var(--ink);
 }
 .textreveal__given {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.textreveal__mark {
-  font-weight: 700;
+  overflow-wrap: anywhere; /* long answers wrap instead of being cut off */
+  line-height: 1.25;
 }
 
 .answered {
-  display: flex;
-  align-items: center;
-  gap: 2vw;
-  font-size: clamp(0.9rem, 1.4vw, 1.4rem);
+  font-size: clamp(1.1rem, 2vw, 1.8rem);
 }
-.answered__count {
-  font-weight: 700;
-  white-space: nowrap;
+/* Badges fly across the cards when answers are shown, so they're painted above them. */
+.qscreen .chip {
+  position: relative;
+  z-index: 2;
+}
+.answered .chips {
+  justify-content: center;
+  min-height: calc(1.3em + 0.6em + 2px); /* keeps the space when all badges have left */
 }
 
 .ranking {
@@ -578,16 +707,17 @@ body[data-view='screen'] {
   margin: 2vh 0 0;
   padding: 0;
   width: min(1200px, 90vw);
-  display: flex;
-  flex-direction: column;
-  gap: 1.5vh;
-  font-size: clamp(1.2rem, 2.4vw, 2.4rem);
+  display: grid;
+  /* rank | name | bar | points – shared by all rows (subgrid): the name column fits the longest team name */
+  grid-template-columns: auto auto 1fr auto;
+  gap: 3vh 1em;
+  font-size: clamp(1.6rem, 3.2vw, 3.2rem); /* sized for about three players */
 }
 .ranking li {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 3em 8em 1fr 3em;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 1em;
   animation: slidein 0.5s ease-out both;
 }
 .ranking__pos {
@@ -597,11 +727,10 @@ body[data-view='screen'] {
 .ranking__name {
   font-weight: 700;
   text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ranking__bar {
+  min-width: 4em;
   height: 1.2em;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
@@ -679,12 +808,6 @@ body[data-view='screen'] {
   background: linear-gradient(#e0a370, #a0522d);
 }
 
-@keyframes pop {
-  from {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-}
 @keyframes slidein {
   from {
     transform: translateX(-40px);

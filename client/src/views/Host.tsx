@@ -9,7 +9,7 @@ const PHASE_LABEL: Record<HostState['phase'], string> = {
   lobby: 'Lobby',
   roundIntro: 'Rundenintro',
   question: 'Antworten offen',
-  closed: 'Geschlossen – bewerten',
+  closed: 'Antworten auf TV – bewerten',
   reveal: 'Auflösung',
   scoreboard: 'Zwischenstand',
   finished: 'Ende',
@@ -62,7 +62,7 @@ export function Host() {
           {state.round && (
             <span className="muted">
               R{state.round.index + 1}: {state.round.title}
-              {q && ` · ${q.label ?? `Frage ${q.number}/${q.count}`}`}
+              {q && ` · ${q.example ? 'Beispiel' : (q.label ?? `Frage ${q.number}/${q.count}`)}`}
             </span>
           )}
         </div>
@@ -87,7 +87,7 @@ export function Host() {
           <p className="host__prompt">{q.prompt}</p>
           <p>
             Lösung: <strong className="host__solution">{state.correctText}</strong>{' '}
-            <span className="muted">({q.points} P)</span>
+            <span className="muted">({q.example ? 'Beispiel, 0 P' : `${q.points} P`})</span>
           </p>
           <div className="host__row">
             {state.phase === 'closed' && (
@@ -95,10 +95,10 @@ export function Host() {
                 🔓 Wieder öffnen
               </button>
             )}
-            {q.media && q.media.kind !== 'image' && (
+            {state.mediaKind && state.mediaKind !== 'image' && (
               <>
                 <button className="btn" onClick={() => act({ type: 'replayMedia' })}>
-                  ⟲ {q.media.kind === 'audio' ? 'Audio' : 'Video'} neu starten
+                  ⟲ {state.mediaKind === 'audio' ? 'Audio' : 'Video'} neu starten
                 </button>
                 {state.media.playing && (
                   <button className="btn" onClick={() => act({ type: 'stopMedia' })}>

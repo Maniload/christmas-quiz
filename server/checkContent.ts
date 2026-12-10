@@ -9,8 +9,9 @@ try {
   quiz.rounds.forEach((r, i) => {
     console.log(`\nRunde ${i + 1}: ${r.title}${r.subtitle ? ` (${r.subtitle})` : ''}`);
     r.questions.forEach((q, j) => {
-      const media = q.media ? ` [${q.media.kind}]` : '';
-      console.log(`  ${j + 1}. ${q.prompt}${media}  →  ${q.correctText}  (${q.type}, ${q.points} P)`);
+      const media =
+        (q.media ? ` [${q.media.kind}]` : '') + (q.revealMedia ? ` [Auflösung: ${q.revealMedia.kind}]` : '');
+      console.log(`  ${j + 1}. ${q.prompt}${media}  →  ${q.correctText}  (${q.type}, ${q.example ? 'Beispiel' : `${q.points} P`})`);
     });
   });
 } catch (e) {

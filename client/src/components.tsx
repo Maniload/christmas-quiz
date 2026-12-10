@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MediaControl, MediaView, OptionView } from '../../shared/types.ts';
 
@@ -18,8 +19,9 @@ export function OptionCard({
   index: number;
   option: OptionView;
   state?: 'correct' | 'wrong' | 'selected' | 'dim';
-  pickers?: string[];
-  /** Text shown when the option has none of its own, e.g. the name under the correct photo. */
+  /** Badges of the players who picked this option (TV). When given, the row is always rendered so its height is reserved. */
+  pickers?: ReactNode[];
+  /** Text shown when the option has none of its own, e.g. the names under the photos once the solution is shown. */
   caption?: string;
   onClick?: () => void;
 }) {
@@ -32,7 +34,7 @@ export function OptionCard({
         <span className="answer__letter">{OPTION_LETTERS[index]}</span>
         {text && <span className="answer__text">{text}</span>}
       </span>
-      {pickers && pickers.length > 0 && <span className="answer__pickers">{pickers.join(', ')}</span>}
+      {pickers && <span className="answer__pickers">{pickers}</span>}
     </>
   );
   return onClick ? (
@@ -89,9 +91,12 @@ export function MediaPlayer({
     onEnded: () => setPlaying(false),
   };
 
-  if (media.kind === 'image') return <img className="media media--image" src={media.url} alt="" />;
+  // `layout`: when the space around changes (answers appear), the picture shrinks/grows smoothly.
+  if (media.kind === 'image') return <motion.img layout className="media media--image" src={media.url} alt="" />;
   if (media.kind === 'video') {
-    return <video className="media media--video" ref={(el) => (ref.current = el)} playsInline {...common} />;
+    return (
+      <motion.video layout className="media media--video" ref={(el) => (ref.current = el)} playsInline {...common} />
+    );
   }
   const audio = <audio ref={(el) => (ref.current = el)} {...common} />;
   if (!visualizer) return audio;

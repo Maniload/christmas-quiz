@@ -114,8 +114,7 @@ function PlayerContent({ s }: { s: PlayerState }) {
       return (
         <div className="player__center">
           <div className="big-emoji">🎅</div>
-          <p>Du bist dabei! Gleich geht’s los …</p>
-          <p className="muted">Schau auf den Fernseher.</p>
+          <p>Du bist dabei</p>
         </div>
       );
     case 'roundIntro':
@@ -123,7 +122,6 @@ function PlayerContent({ s }: { s: PlayerState }) {
         <div className="player__center">
           <div className="kicker">Runde {s.round!.index + 1}</div>
           <h2>{s.round!.title}</h2>
-          {s.round!.subtitle && <p className="muted">{s.round!.subtitle}</p>}
         </div>
       );
     case 'question':
@@ -132,8 +130,7 @@ function PlayerContent({ s }: { s: PlayerState }) {
       return (
         <div className="player__center">
           <div className="big-emoji">🔒</div>
-          <p>Antworten geschlossen</p>
-          <p className="muted">Deine Antwort: {answerText(s) ?? '—'}</p>
+          <p>{answerText(s) ?? '—'}</p>
         </div>
       );
     case 'reveal': {
@@ -141,11 +138,10 @@ function PlayerContent({ s }: { s: PlayerState }) {
       return (
         <div className={`player__center result ${r.correct ? 'result--ok' : 'result--bad'}`}>
           <div className="big-emoji">{r.correct ? '🎉' : '❌'}</div>
-          <h2>{r.correct ? `Richtig! +${r.points}` : 'Leider falsch'}</h2>
+          <h2>{r.correct ? (r.points ? `Richtig +${r.points}` : 'Richtig') : 'Falsch'}</h2>
           <p>
             Lösung: <strong>{r.correctText}</strong>
           </p>
-          {!r.correct && <p className="muted">Deine Antwort: {answerText(s) ?? '—'}</p>}
         </div>
       );
     }
@@ -155,8 +151,9 @@ function PlayerContent({ s }: { s: PlayerState }) {
         <div className="player__center">
           <div className="big-emoji">{s.phase === 'finished' ? '🏆' : '📊'}</div>
           <h2>Platz {s.me!.rank}</h2>
-          <p>{s.me!.score} Punkte</p>
-          {s.phase === 'finished' && <p className="muted">Frohe Weihnachten! 🎄</p>}
+          <p>
+            {s.me!.score} {s.me!.score === 1 ? 'Punkt' : 'Punkte'}
+          </p>
         </div>
       );
   }
@@ -176,10 +173,16 @@ function QuestionHead({ s }: { s: PlayerState }) {
   const q = s.question!;
   return (
     <div className="pq__head">
-      <span className="muted">{q.label ?? `Frage ${q.number}/${q.count}`}</span>
-      <span className="muted">
-        {q.points} {q.points === 1 ? 'Punkt' : 'Punkte'}
-      </span>
+      {q.example ? (
+        <span className="muted">Beispiel</span>
+      ) : (
+        <>
+          <span className="muted">{q.label ?? `Frage ${q.number}/${q.count}`}</span>
+          <span className="muted">
+            {q.points} {q.points === 1 ? 'Punkt' : 'Punkte'}
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -202,7 +205,7 @@ function ChoiceInput({ s }: { s: PlayerState }) {
           />
         ))}
       </div>
-      {s.myAnswer !== null && <p className="muted center">Gespeichert – du kannst noch ändern.</p>}
+      {s.myAnswer !== null && <p className="muted center">✓ Gespeichert</p>}
     </div>
   );
 }
@@ -239,7 +242,7 @@ function TextInput({ s }: { s: PlayerState }) {
       <button className="btn btn--primary btn--big" disabled={!dirty || !draft.trim()}>
         {saved ? 'Antwort ändern' : 'Absenden'}
       </button>
-      {saved && !dirty && <p className="muted center">✓ Gesendet: „{saved}“</p>}
+      {saved && !dirty && <p className="muted center">✓ Gesendet</p>}
       {error && <p className="error">{error}</p>}
     </form>
   );
