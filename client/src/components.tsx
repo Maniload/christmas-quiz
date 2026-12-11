@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { MediaControl, MediaView, OptionView } from '../../shared/types.ts';
 
 export const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -46,6 +46,97 @@ export function OptionCard({
   );
 }
 
+/** Seconds to fade the sound in on every start, and out at the end of a clip or when stopped. */
+const FADE_IN = 0.5;
+const FADE_OUT = 1;
+
+/**
+ * Volume envelope of one audio/video element: fades in whenever it starts, fades out over the
+ * last second before the clip's end, and fades out (then pauses) when stopped.
+ */
+class Fader {
+  end?: number;
+  // A timer, not requestAnimationFrame: that stops in a hidden tab or covered window, and the sound would stay silent.
+  private timer = 0;
+  private playStart = 0;
+  private stopStart: number | null = null;
+  private onStopped: (() => void) | null = null;
+  private active = false;
+
+  constructor(private el: HTMLMediaElement) {}
+
+  get stopping() {
+    return this.stopStart !== null;
+  }
+
+  play() {
+    this.stopStart = null;
+    this.onStopped = null;
+    this.playStart = performance.now();
+    this.active = true;
+    this.el.volume = 0;
+    this.el.play().catch((e) => console.warn('Wiedergabe blockiert:', e));
+    this.loop();
+  }
+
+  /** Fades out, then pauses and calls `then`. */
+  stop(then?: () => void) {
+    if (!this.active || this.el.paused) {
+      this.finish();
+      then?.();
+      return;
+    }
+    this.stopStart ??= performance.now();
+    this.onStopped = then ?? null;
+  }
+
+  dispose() {
+    clearInterval(this.timer);
+    this.active = false;
+  }
+
+  private finish() {
+    clearInterval(this.timer);
+    this.active = false;
+    this.stopStart = null;
+    this.el.pause();
+  }
+
+  private loop() {
+    clearInterval(this.timer);
+    const tick = () => {
+      const { el } = this;
+      const now = performance.now();
+      const end = this.end ?? el.duration;
+      const fadeIn = (now - this.playStart) / 1000 / FADE_IN;
+      const fadeEnd = Number.isFinite(end) ? (end - el.currentTime) / FADE_OUT : 1;
+      const fadeStop = this.stopStart === null ? 1 : 1 - (now - this.stopStart) / 1000 / FADE_OUT;
+      el.volume = Math.max(0, Math.min(1, fadeIn, fadeEnd, fadeStop));
+      if (fadeStop <= 0 || (this.end !== undefined && el.currentTime >= this.end) || el.ended) {
+        const then = this.onStopped;
+        this.onStopped = null;
+        this.finish();
+        then?.();
+        return;
+      }
+    };
+    this.timer = window.setInterval(tick, 30);
+  }
+}
+
+/** Off-screen place where a removed audio/video keeps playing while it fades out. */
+function fadeOutHolder() {
+  let holder = document.getElementById('media-fadeout');
+  if (!holder) {
+    holder = document.createElement('div');
+    holder.id = 'media-fadeout';
+    holder.setAttribute('aria-hidden', 'true');
+    Object.assign(holder.style, { position: 'fixed', left: '-10px', top: '0', width: '1px', height: '1px', overflow: 'hidden', opacity: '0', pointerEvents: 'none' });
+    document.body.appendChild(holder);
+  }
+  return holder;
+}
+
 /**
  * Plays/pauses audio & video according to the server's media control. Only used on the TV.
  * With `visualizer={false}` audio plays without anything visible (the answer options take the space).
@@ -59,56 +150,93 @@ export function MediaPlayer({
   control: MediaControl;
   visualizer?: boolean;
 }) {
-  const ref = useRef<HTMLMediaElement | null>(null);
-  const lastNonce = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || media.kind === 'image') return;
-    if (control.playing) {
-      if (lastNonce.current !== control.nonce) {
-        lastNonce.current = control.nonce;
-        el.currentTime = media.start ?? 0;
-      }
-      el.play().catch((e) => console.warn('Wiedergabe blockiert:', e));
-    } else {
-      el.pause();
-    }
-  }, [control.nonce, control.playing, media.url, media.kind, media.start]);
-
-  const onTimeUpdate = () => {
-    const el = ref.current;
-    if (el && media.end !== undefined && el.currentTime >= media.end) el.pause();
-  };
-
-  const common = {
-    src: media.url,
-    preload: 'auto' as const,
-    onTimeUpdate,
-    onPlay: () => setPlaying(true),
-    onPause: () => setPlaying(false),
-    onEnded: () => setPlaying(false),
-  };
 
   // `layout`: when the space around changes (answers appear), the picture shrinks/grows smoothly.
   if (media.kind === 'image') return <motion.img layout className="media media--image" src={media.url} alt="" />;
-  if (media.kind === 'video') {
-    return (
-      <motion.video layout className="media media--video" ref={(el) => (ref.current = el)} playsInline {...common} />
-    );
-  }
-  const audio = <audio ref={(el) => (ref.current = el)} {...common} />;
-  if (!visualizer) return audio;
+  const element = (
+    <MediaElement key={`${media.kind}:${media.url}`} media={media} control={control} onPlayingChange={setPlaying} />
+  );
+  if (media.kind === 'video' || !visualizer) return element;
   return (
     <div className={`media media--audio ${playing ? 'is-playing' : ''}`}>
-      {audio}
+      {element}
       <div className="equalizer" aria-hidden>
         {Array.from({ length: 7 }, (_, i) => (
           <span key={i} style={{ animationDelay: `${i * 0.13}s` }} />
         ))}
       </div>
     </div>
+  );
+}
+
+function MediaElement({
+  media,
+  control,
+  onPlayingChange,
+}: {
+  media: MediaView;
+  control: MediaControl;
+  onPlayingChange: (playing: boolean) => void;
+}) {
+  const ref = useRef<HTMLMediaElement | null>(null);
+  const fader = useRef<Fader | null>(null);
+  const lastNonce = useRef<number | null>(null);
+
+  // A layout effect, so the cleanup runs before React takes the element out of the page.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const f = new Fader(el);
+    fader.current = f;
+    return () => {
+      if (el.paused) return f.dispose();
+      // Still playing when the screen changes: let it fade out instead of cutting it off.
+      fadeOutHolder().appendChild(el);
+      f.stop(() => {
+        el.remove();
+        el.removeAttribute('src');
+        el.load();
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    const f = fader.current!;
+    const el = ref.current!;
+    f.end = media.end;
+    if (control.playing) {
+      const restart = lastNonce.current !== control.nonce;
+      if (restart) {
+        lastNonce.current = control.nonce;
+        el.currentTime = media.start ?? 0;
+      }
+      if (restart || el.paused || f.stopping) f.play();
+    } else {
+      // Waiting for the host: already at the clip's start, so a video shows its first picture.
+      if (lastNonce.current !== control.nonce) {
+        lastNonce.current = control.nonce;
+        el.currentTime = media.start ?? 0;
+      }
+      f.stop();
+    }
+  }, [control.nonce, control.playing, media.start, media.end]);
+
+  const common = {
+    src: media.url,
+    preload: 'auto' as const,
+    onPlay: () => onPlayingChange(true),
+    onPause: () => onPlayingChange(false),
+    onEnded: () => onPlayingChange(false),
+  };
+  // The wrapper (display: contents) is what React removes, so the element itself can be moved away to fade out.
+  return (
+    <span style={{ display: 'contents' }}>
+      {media.kind === 'video' ? (
+        <motion.video layout className="media media--video" ref={(el) => (ref.current = el)} playsInline {...common} />
+      ) : (
+        <audio ref={(el) => (ref.current = el)} {...common} />
+      )}
+    </span>
   );
 }
 

@@ -95,16 +95,25 @@ export function Host() {
                 🔓 Wieder öffnen
               </button>
             )}
-            {state.mediaKind && state.mediaKind !== 'image' && (
+            {state.mediaKind && state.mediaKind !== 'image' && !state.media.started && (
+              <button className="btn btn--primary" onClick={() => act({ type: 'replayMedia' })}>
+                ▶ {state.mediaKind === 'audio' ? 'Audio' : 'Video'} abspielen
+              </button>
+            )}
+            {state.mediaKind && state.mediaKind !== 'image' && state.media.started && (
               <>
-                <button className="btn" onClick={() => act({ type: 'replayMedia' })}>
-                  ⟲ {state.mediaKind === 'audio' ? 'Audio' : 'Video'} neu starten
-                </button>
-                {state.media.playing && (
+                {state.media.playing ? (
                   <button className="btn" onClick={() => act({ type: 'stopMedia' })}>
                     ■ Stopp
                   </button>
+                ) : (
+                  <button className="btn" onClick={() => act({ type: 'resumeMedia' })}>
+                    ▶ Weiter
+                  </button>
                 )}
+                <button className="btn" onClick={() => act({ type: 'replayMedia' })}>
+                  ⟲ Von vorn
+                </button>
               </>
             )}
           </div>

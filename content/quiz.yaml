@@ -21,7 +21,9 @@
 #
 #  Optional:
 #    image / audio / video:  Datei im Ordner media/ (nur eins davon)
-#    start / end:            Ausschnitt in Sekunden (nur audio/video)
+#    start / end:            Ausschnitt in Sekunden (nur audio/video). Abgespielt wird,
+#                            wenn der Host „▶ Abspielen“ drückt; der Ton wird dabei
+#                            ein- (0,5 s) und am Ende ausgeblendet (1 s)
 #    points:                 Punkte für richtige Antwort
 #    label:                  ersetzt "Frage 3 / 6", z. B. "Stufe 3"
 #    reveal:                 eigenes Bild/Audio/Video für die Auflösung; ersetzt
@@ -65,7 +67,7 @@ rounds:
   # ------------------------------------------------------------------
   - title: "Musikrunde"
     questions:
-      # Song: "I Want You" – Savage Garden (YouTube: 4QwZi9-7i5s)
+      # Song: "I Want You" – Savage Garden (Audio: YouTube 4QwZi9-7i5s, Video: https://youtu.be/HQt6jIKNwgU)
       - prompt: "Wer singt diesen Song?"
         audio: "runde-2/savage-garden-i-want-you.m4a"
         start: 0
@@ -75,6 +77,7 @@ rounds:
           - { label: "Savage Garden", image: "runde-2/savage-garden.jpg" }
           - { label: "NSYNC", image: "runde-2/nsync-beispiel.jpg" }
         answer: "Savage Garden"
+        reveal: { video: "runde-2/savage-garden-i-want-you.mp4", start: 30, end: 45 }
 
       # Song: "When We Were Young" – Take That (https://youtu.be/MlVw6eGpY5g)
       - prompt: "Von welcher Boygroup ist folgender Song?"

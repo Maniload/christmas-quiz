@@ -49,7 +49,7 @@ export class Game {
   private answers: Record<string, Record<string, AnswerValue>> = {};
   private grading: Record<string, Record<string, boolean>> = {};
   private revealed = new Set<string>();
-  private media: MediaControl = { nonce: 0, playing: false };
+  private media: MediaControl = { nonce: 0, playing: false, started: false };
   private saveTimer: NodeJS.Timeout | null = null;
 
   /** Called after every state change (used to broadcast). */
@@ -158,7 +158,14 @@ export class Game {
         this.changed();
         break;
       case 'replayMedia':
-        this.media = { nonce: this.media.nonce + 1, playing: true };
+        this.media = { nonce: this.media.nonce + 1, playing: true, started: true };
+        this.changed(false);
+        break;
+      case 'resumeMedia':
+        // continues where it was stopped; never started yet → from the beginning
+        this.media = this.media.started
+          ? { ...this.media, playing: true }
+          : { nonce: this.media.nonce + 1, playing: true, started: true };
         this.changed(false);
         break;
       case 'stopMedia':
@@ -226,14 +233,19 @@ export class Game {
         const q = this.currentQuestion()!;
         this.phase = 'reveal';
         this.revealed.add(q.key);
-        if (q.revealMedia) this.media = { nonce: this.media.nonce + 1, playing: q.revealMedia.kind !== 'image' };
+        // The solution's own media starts right away: "Lösung zeigen" already is the host's decision.
+        if (q.revealMedia) {
+          const playable = q.revealMedia.kind !== 'image';
+          this.media = { nonce: this.media.nonce + 1, playing: playable, started: playable };
+        }
         this.changed();
         return;
       }
       case 'reveal':
         if (round && this.questionIndex + 1 < round.questions.length) this.startQuestion(this.questionIndex + 1);
         else {
-          this.phase = 'scoreboard';
+          // After the last round there's no standings in between: the final result follows right away.
+          this.phase = this.roundIndex + 1 < this.quiz.rounds.length ? 'scoreboard' : 'finished';
           this.media = { ...this.media, playing: false };
           this.changed();
         }
@@ -266,8 +278,8 @@ export class Game {
     delete this.grading[q.key];
     this.revealed.delete(q.key);
     this.phase = 'question';
-    const playable = q.media && q.media.kind !== 'image';
-    this.media = { nonce: this.media.nonce + 1, playing: !!playable };
+    // Audio/video doesn't start by itself: the host starts it when everyone is ready.
+    this.media = { nonce: this.media.nonce + 1, playing: false, started: false };
     this.changed();
   }
 
@@ -434,8 +446,8 @@ export class Game {
       roundIntro: 'Beispielfrage',
       question: 'Antworten schließen & zeigen',
       closed: 'Lösung zeigen',
-      reveal: lastQuestion ? 'Zwischenstand' : 'Nächste Frage',
-      scoreboard: lastRound ? 'Endergebnis' : 'Nächste Runde',
+      reveal: !lastQuestion ? 'Nächste Frage' : lastRound ? 'Endergebnis' : 'Zwischenstand',
+      scoreboard: 'Nächste Runde',
       finished: 'Ende',
     };
     return {

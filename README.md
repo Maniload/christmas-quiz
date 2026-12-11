@@ -10,12 +10,13 @@ Party-Quiz: Fragen laufen auf dem TV, Spieler antworten am Handy, die Hosts steu
 
 ## Ablauf
 
-Lobby → Rundenintro → Beispielfrage → Frage → **Antworten schließen & zeigen** (Host) → **Lösung zeigen** (Host) → … → Zwischenstand → … → Endergebnis
+Lobby → Rundenintro → Beispielfrage → Frage → **Antworten schließen & zeigen** (Host) → **Lösung zeigen** (Host) → … → Zwischenstand → … → letzte Runde → Endergebnis (ohne Zwischenstand davor)
 
 - **Beispielfrage**: Die erste Frage jeder Runde dient zur Veranschaulichung und gibt keine Punkte.
 - **Erst Antworten, dann Lösung**: Nach dem Schließen zeigt der TV, was die Spieler geantwortet haben. Die Lösung erscheint erst, wenn der Host sie aufdeckt.
 - **Multiple Choice** wird automatisch bewertet. Die Hosts können das trotzdem umschalten.
 - **Kein Zeitlimit**: Eine Frage bleibt offen, bis der Host sie schließt. Bei Bedarf lässt sie sich wieder öffnen.
+- **Audio & Video** starten erst, wenn der Host **▶ Abspielen** drückt. Danach gibt es „Stopp“, „Weiter“ und „Von vorn“. Der Ton wird weich ein- und ausgeblendet.
 - **Freitext**: Während die Antworten auf dem TV stehen, tippen die Hosts an, wer richtig liegt. Die Bewertung ist erst nach dem Aufdecken auf dem TV zu sehen.
 - Spieler können ihre Antwort ändern, solange die Frage offen ist.
 - Feste Punkte, die sich pro Frage über `points` einstellen lassen.
@@ -63,7 +64,7 @@ docker compose up -d --build
 ## Checkliste für den Abend
 
 - [ ] TV-Laptop: `/screen` öffnen und einmal **klicken** (das schaltet Ton und Vollbild frei)
-- [ ] Ton am TV testen (Host: „Audio neu starten“)
+- [ ] Ton am TV testen (Host: „▶ Audio abspielen“)
 - [ ] Hosts: `/host` auf dem Handy öffnen
 - [ ] Spieler scannen den QR-Code. Das WLAN-Passwort bereithalten, mobile Daten gehen aber auch.
 - [ ] Vorher einmal **Spiel zurücksetzen** (löscht Punkte, Spieler bleiben)

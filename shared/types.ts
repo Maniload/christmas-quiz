@@ -46,8 +46,10 @@ export interface RoundView {
 }
 
 export interface MediaControl {
-  nonce: number; // changes on (re)play
+  nonce: number; // changes when the media (re)starts from the beginning of its clip
   playing: boolean;
+  /** Played since the question/solution came up. A question's audio/video waits for the host's start. */
+  started: boolean;
 }
 
 export interface PlayerSummary {
@@ -123,6 +125,7 @@ export type HostAction =
   | { type: 'reopen' }
   | { type: 'replayMedia' }
   | { type: 'stopMedia' }
+  | { type: 'resumeMedia' }
   | { type: 'setGrade'; playerId: string; correct: boolean }
   | { type: 'adjustScore'; playerId: string; delta: number }
   | { type: 'kick'; playerId: string }
