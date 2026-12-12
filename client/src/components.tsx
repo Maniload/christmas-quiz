@@ -56,15 +56,12 @@ const FADE_OUT = 1;
  */
 class Fader {
   end?: number;
-  /** Full volume (background music plays quietly). */
-  max = 1;
   // A timer, not requestAnimationFrame: that stops in a hidden tab or covered window, and the sound would stay silent.
   private timer = 0;
   private playStart = 0;
   private stopStart: number | null = null;
   private onStopped: (() => void) | null = null;
   private active = false;
-  private lastTime = 0;
 
   constructor(private el: HTMLMediaElement) {}
 
@@ -93,6 +90,12 @@ class Fader {
     this.onStopped = then ?? null;
   }
 
+  /** Cancels a running fade-out (and what was to happen after it); the sound comes back. */
+  cancelStop() {
+    this.stopStart = null;
+    this.onStopped = null;
+  }
+
   dispose() {
     clearInterval(this.timer);
     this.active = false;
@@ -110,14 +113,11 @@ class Fader {
     const tick = () => {
       const { el } = this;
       const now = performance.now();
-      // A looping element fades out before the end and in again after jumping back to the start.
-      if (el.loop && el.currentTime + 0.5 < this.lastTime) this.playStart = now;
-      this.lastTime = el.currentTime;
       const end = this.end ?? el.duration;
       const fadeIn = (now - this.playStart) / 1000 / FADE_IN;
       const fadeEnd = Number.isFinite(end) ? (end - el.currentTime) / FADE_OUT : 1;
       const fadeStop = this.stopStart === null ? 1 : 1 - (now - this.stopStart) / 1000 / FADE_OUT;
-      el.volume = Math.max(0, Math.min(1, fadeIn, fadeEnd, fadeStop)) * this.max;
+      el.volume = Math.max(0, Math.min(1, fadeIn, fadeEnd, fadeStop));
       if (fadeStop <= 0 || (this.end !== undefined && el.currentTime >= this.end) || el.ended) {
         const then = this.onStopped;
         this.onStopped = null;
@@ -186,14 +186,20 @@ function MediaElement({
   onPlayingChange: (playing: boolean) => void;
 }) {
   const ref = useRef<HTMLMediaElement | null>(null);
+  const wrapper = useRef<HTMLSpanElement | null>(null);
   const fader = useRef<Fader | null>(null);
   const lastNonce = useRef<number | null>(null);
 
   // A layout effect, so the cleanup runs before React takes the element out of the page.
   useLayoutEffect(() => {
     const el = ref.current!;
-    const f = new Fader(el);
-    fader.current = f;
+    const f = (fader.current ??= new Fader(el));
+    // React's StrictMode (dev) unmounts and mounts again right away. Media that started at once
+    // (the solution's video) was then just moved away to fade out: take it back and keep playing.
+    if (el.parentNode !== wrapper.current) {
+      wrapper.current!.appendChild(el);
+      f.cancelStop();
+    }
     return () => {
       if (el.paused) return f.dispose();
       // Still playing when the screen changes: let it fade out instead of cutting it off.
@@ -236,7 +242,7 @@ function MediaElement({
   };
   // The wrapper (display: contents) is what React removes, so the element itself can be moved away to fade out.
   return (
-    <span style={{ display: 'contents' }}>
+    <span ref={wrapper} style={{ display: 'contents' }}>
       {media.kind === 'video' ? (
         <motion.video layout className="media media--video" ref={(el) => (ref.current = el)} playsInline {...common} />
       ) : (
@@ -246,29 +252,101 @@ function MediaElement({
   );
 }
 
-/** Quiet looping background music on the TV. Pauses (fading out) in between and continues where it was. */
-export function BackgroundMusic({ music }: { music: MusicView }) {
-  const ref = useRef<HTMLAudioElement | null>(null);
-  const fader = useRef<Fader | null>(null);
+/**
+ * Seamless loop with Web Audio: an <audio loop> leaves a small gap when it jumps back to the start.
+ * Fades in/out when started/stopped and continues where it was stopped.
+ */
+class LoopPlayer {
+  volume = 1;
+  private ctx = new AudioContext();
+  private gain = this.ctx.createGain();
+  private buffer: AudioBuffer | null = null;
+  private source: AudioBufferSourceNode | null = null;
+  private startedAt = 0; // context time at which the track's position 0 was (or would have been) played
+  private offset = 0; // position where it was stopped
+  private playing = false;
+  private stopTimer = 0;
 
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const f = new Fader(el);
-    fader.current = f;
-    return () => {
-      f.dispose();
-      el.pause();
-    };
-  }, []);
+  constructor(url: string) {
+    this.gain.gain.value = 0;
+    this.gain.connect(this.ctx.destination);
+    fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((data) => this.ctx.decodeAudioData(data))
+      .then((buffer) => {
+        this.buffer = buffer;
+        if (this.playing) this.start();
+      })
+      .catch((e) => console.warn('Hintergrundmusik nicht ladbar:', e));
+  }
+
+  set(playing: boolean, volume: number) {
+    this.volume = volume;
+    if (playing) this.start();
+    else if (this.playing) this.stop();
+    this.playing = playing;
+  }
+
+  dispose() {
+    clearTimeout(this.stopTimer);
+    this.source?.stop();
+    this.ctx.close();
+  }
+
+  private ramp(to: number, seconds: number) {
+    const g = this.gain.gain;
+    const now = this.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(to, now + seconds);
+  }
+
+  private start() {
+    if (!this.buffer) return; // starts once loaded
+    clearTimeout(this.stopTimer);
+    this.ctx.resume().catch(() => {});
+    if (!this.source) {
+      // (a source still fading out is simply faded in again)
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffer;
+      src.loop = true;
+      src.connect(this.gain);
+      src.start(0, this.offset);
+      this.startedAt = this.ctx.currentTime - this.offset;
+      this.source = src;
+    }
+    this.ramp(this.volume, FADE_IN);
+  }
+
+  private stop() {
+    if (!this.source) return;
+    this.ramp(0, FADE_OUT);
+    clearTimeout(this.stopTimer);
+    this.stopTimer = window.setTimeout(() => {
+      if (!this.source || !this.buffer) return;
+      this.offset = (this.ctx.currentTime - this.startedAt) % this.buffer.duration;
+      this.source.stop();
+      this.source.disconnect();
+      this.source = null;
+    }, FADE_OUT * 1000 + 50);
+  }
+}
+
+/** Quiet looping background music on the TV. */
+export function BackgroundMusic({ music }: { music: MusicView }) {
+  const player = useRef<LoopPlayer | null>(null);
 
   useEffect(() => {
-    const f = fader.current!;
-    f.max = music.volume;
-    if (!music.playing) f.stop();
-    else if (ref.current!.paused || f.stopping) f.play();
-  }, [music.playing, music.volume]);
+    const p = new LoopPlayer(music.url);
+    player.current = p;
+    return () => p.dispose();
+  }, [music.url]);
 
-  return <audio ref={ref} src={music.url} loop preload="auto" />;
+  useEffect(() => {
+    player.current!.set(music.playing, music.volume);
+  }, [music.url, music.playing, music.volume]);
+
+  return null;
 }
 
 /** Two-step button for destructive actions (no browser confirm dialogs). */

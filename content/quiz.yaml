@@ -35,7 +35,8 @@
 #                         Handy buzzert, sagt die Antwort laut, der Host wertet sie;
 #                         Fragen darin haben keine options),
 #                       music: true/false (Hintergrundmusik in der Runde an/aus;
-#                         ohne Angabe läuft sie nur in Runden ganz ohne Audio/Video)
+#                         ohne Angabe läuft sie nur in Runden ganz ohne Audio/Video;
+#                         bei Fragen mit eigenem Audio/Video pausiert sie immer)
 #
 #  Hintergrundmusik (ganz oben, unter defaults):
 #    music: { audio: "hintergrund/datei.m4a", volume: 0.25 }   (volume 0–1)
@@ -51,9 +52,10 @@ title: "Weihnachtsquiz 2026"
 defaults:
   points: 1    # Punkte pro richtiger Antwort
 
-# Rätselmusik aus „Professor Layton and the New World of Steam“ (Demo-Version „Puzzles“)
-# Quelle: https://youtu.be/nCxtYiTN1EA
-music: { audio: "hintergrund/layton-raetselmusik.m4a", volume: 0.25 }
+# Rätselmusik aus „Professor Layton and the New World of Steam“, selbst aus dem Spiel aufgenommen.
+# Genau ein Durchlauf (128 s, Aufnahme 1:11,9–3:19,9), geschnitten für einen nahtlosen Loop.
+# Für nahtlose Loops mp3 oder ogg verwenden (m4a hat am Anfang/Ende ein paar ms Stille).
+music: { audio: "hintergrund/layton-raetselmusik-loop.mp3", volume: 0.25 }
 
 rounds:
   # ------------------------------------------------------------------
@@ -172,13 +174,48 @@ rounds:
 
   # ------------------------------------------------------------------
   - title: "Nerd-Runde"
+    music: true    # Hintergrundmusik bei den Bildfragen
     questions:
+      # Quelle: https://youtu.be/C2a1X9zeP54  (Einspieler: die ersten 30 Sekunden)
+      - prompt: "Welche Serie wird gesucht?"
+        audio: "runde-4/a-team-titelmusik.m4a"
+        start: 0
+        end: 30
+        answer: "Das A-Team (The A-Team)"
+
+      # Bild: https://www.louisianafirstnews.com/wp-content/uploads/sites/80/2019/06/big-bang-theory_1560367200374_91938711_ver1.0.jpg?w=720
+      - prompt: "Aus welcher Serie stammt folgende Kulisse?"
+        image: "runde-4/big-bang-theory-sofa.jpg"
+        answer: "The Big Bang Theory"
+
       # Quelle: https://youtu.be/1HE4OFoezVg  (Einspieler: 30 Sekunden)
       - prompt: "Welche Videospiel-Reihe wird gesucht?"
         audio: "runde-4/assassins-creed-3-fight-club.m4a"
         start: 0
         end: 30
         answer: "Assassin's Creed (Track: „Fight Club“ aus Assassin's Creed III)"
+
+      # Bild: https://static.wikia.nocookie.net/deathnote/images/7/79/Soichiro_Yagami.jpg (360 px breit)
+      - prompt: "Woher kommt dieser Charakter?"
+        image: "runde-4/death-note-soichiro-yagami.jpg"
+        answer: "Death Note (Soichiro Yagami)"
+
+      # Quelle: https://youtu.be/VNCu4Uh-JqU  (Einspieler: volle Länge)
+      - prompt: "Welche Serie wird gesucht?"
+        audio: "runde-4/hawaii-five-0-intro.m4a"
+        answer: "Hawaii Five-0"
+
+      # Quelle: https://youtu.be/_Ofwl7PJn7U  (Einspieler: die ersten 30 Sekunden)
+      - prompt: "Welche Videospiel-Reihe wird gesucht?"
+        audio: "runde-4/new-super-mario-bros-desert.m4a"
+        start: 0
+        end: 30
+        answer: "Super Mario / Super Mario Bros. (Track: Desert Theme aus New Super Mario Bros. Wii)"
+
+      # Quelle: https://youtu.be/NagfA2X1DjQ  (Einspieler: volle Länge)
+      - prompt: "Welche Zeichentrick-Filmreihe wird gesucht?"
+        audio: "runde-4/asterix-musik.m4a"
+        answer: "Asterix und Obelix"
 
   # ------------------------------------------------------------------
   - title: "Filmdialoge raten"
@@ -231,6 +268,7 @@ rounds:
   - title: "Expertenrunde"
     subtitle: "Durchgang 1"
     example: false
+    music: true    # Hintergrundmusik bei den Fragen ohne Audio/Video
     questions:
       # Quelle: https://youtu.be/f0FIdLyawrQ  (Einspieler volle Länge, verdeckt = nur Ton)
       - label: "Welches Thema?"
@@ -263,6 +301,7 @@ rounds:
   - title: "Expertenrunde"
     subtitle: "Durchgang 2"
     example: false
+    music: true    # Hintergrundmusik bei den Fragen ohne Audio/Video
     questions:
       # Quelle: https://youtu.be/clCFh5rbAIk  (Einspieler die ersten 30 Sekunden)
       # Nur Ton: Das Video zeigt die ganze Zeit den Schriftzug „Game of Thrones“.

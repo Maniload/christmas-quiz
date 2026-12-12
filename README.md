@@ -19,7 +19,7 @@ Lobby → Rundenintro → Beispielfrage → Frage → **Antworten schließen & z
 - **Audio & Video** starten erst, wenn der Host **▶ Abspielen** drückt. Danach gibt es „Stopp“, „Weiter“ und „Von vorn“. Der Ton wird weich ein- und ausgeblendet.
 - **Freitext**: Während die Antworten auf dem TV stehen, tippen die Hosts an, wer richtig liegt. Die Bewertung ist erst nach dem Aufdecken auf dem TV zu sehen.
 - **Buzzer-Runde** (`buzzer: true`, z. B. Filmdialoge): Das Handy ist ein Buzzer, eingegeben wird nichts. Die Buzzer werden frei, sobald der Host den Ausschnitt startet. Wer zuerst drückt, ist dran: Der Ton stoppt, der TV zeigt den Namen, und das Team sagt die Antwort laut. Der Host tippt **✓ Richtig** (gibt Punkte und zeigt die Lösung) oder **✗ Falsch** (das Team ist bei dieser Frage raus, der Ausschnitt läuft weiter und die anderen dürfen buzzern). Weiß es niemand, deckt **Lösung zeigen** auf.
-- **Hintergrundmusik**: In Runden ohne eigenes Audio oder Video läuft leise die Rätselmusik (`music:` in der YAML), vom Rundenintro bis zur letzten Auflösung. Sie läuft in Schleife und lässt sich im Host-Panel ausschalten.
+- **Hintergrundmusik**: In Runden ohne eigenes Audio oder Video läuft leise die Rätselmusik (`music:` in der YAML), vom Rundenintro bis zur letzten Auflösung. Mit `music: true` an einer Runde läuft sie auch dort und pausiert nur bei Fragen mit eigenem Audio oder Video (so in den Expertenrunden). Sie loopt nahtlos und lässt sich im Host-Panel ausschalten.
 - Spieler können ihre Antwort ändern, solange die Frage offen ist.
 - Feste Punkte, die sich pro Frage über `points` einstellen lassen.
 - Ein Handy-Reload oder ein Server-Neustart ist kein Problem: Spieler und Spielstand bleiben erhalten.
