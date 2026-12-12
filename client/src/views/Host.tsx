@@ -51,6 +51,8 @@ export function Host() {
   const q = state.question;
   const grading = state.phase === 'closed' || state.phase === 'reveal';
   const answeredCount = state.answers.filter((a) => a.answer !== null).length;
+  const buzzer = q?.type === 'buzzer';
+  const buzzing = state.buzz?.current ? state.players.find((p) => p.id === state.buzz!.current) : undefined;
 
   return (
     <div className="host">
@@ -66,6 +68,24 @@ export function Host() {
             </span>
           )}
         </div>
+        {buzzing && (
+          <div className="host__buzz">
+            <p>
+              🔔 <strong>{buzzing.name}</strong> ist dran – Antwort richtig?
+            </p>
+            <div className="host__buzz-actions">
+              <button className="btn btn--big btn--ok" onClick={() => act({ type: 'judgeBuzz', correct: true })}>
+                ✓ Richtig
+              </button>
+              <button className="btn btn--big btn--bad" onClick={() => act({ type: 'judgeBuzz', correct: false })}>
+                ✗ Falsch
+              </button>
+            </div>
+            <button className="btn btn--small" onClick={() => act({ type: 'releaseBuzz' })}>
+              Versehen – Buzzer ohne Wertung freigeben
+            </button>
+          </div>
+        )}
         <button className="btn btn--primary btn--big" disabled={!state.canGoNext} onClick={() => act({ type: 'next' })}>
           {state.nextLabel} ▶
         </button>
@@ -118,8 +138,11 @@ export function Host() {
             )}
           </div>
 
+          {buzzer && state.phase === 'question' && !state.buzz?.open && !buzzing && (
+            <p className="muted">Die Buzzer werden frei, sobald du den Ausschnitt startest.</p>
+          )}
           <h3>
-            Antworten ({answeredCount}/{state.answers.length})
+            {buzzer ? 'Buzzer' : `Antworten (${answeredCount}/${state.answers.length})`}
             {grading && <span className="muted"> – tippen zum Bewerten</span>}
           </h3>
           <ul className="answers">
@@ -136,7 +159,7 @@ export function Host() {
                     {a.correct ? '✓' : '✗'}
                   </button>
                 ) : (
-                  <span className="muted">{a.answer !== null ? '✓' : '…'}</span>
+                  !buzzer && <span className="muted">{a.answer !== null ? '✓' : '…'}</span>
                 )}
               </li>
             ))}

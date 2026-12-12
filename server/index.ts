@@ -142,6 +142,16 @@ io.on('connection', (socket: ClientSocket) => {
     }
   });
 
+  socket.on('player:buzz', (key, cb) => {
+    try {
+      if (!socket.data.playerId) throw new Error('Nicht beigetreten.');
+      game.buzz(socket.data.playerId, String(key));
+      reply(cb, { ok: true });
+    } catch (e) {
+      fail(cb, e);
+    }
+  });
+
   socket.on('disconnect', () => {
     if (socket.data.playerId) game.disconnect(socket.data.playerId);
   });

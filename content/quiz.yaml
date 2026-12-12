@@ -4,7 +4,7 @@
 #  Aufbau:  rounds  →  questions
 #
 #  Die ERSTE Frage jeder Runde ist eine Beispielfrage: Sie läuft ganz
-#  normal ab, gibt aber keine Punkte.
+#  normal ab, gibt aber keine Punkte. Ausnahme: Runden mit  example: false
 #
 #  Jede Frage:
 #    prompt:   Fragetext (Pflicht)
@@ -29,7 +29,11 @@
 #    reveal:                 eigenes Bild/Audio/Video für die Auflösung; ersetzt
 #                            dann das Medium der Frage und startet automatisch, z. B.
 #                            reveal: { video: "musik/song.mp4", start: 30, end: 45 }
-#  Pro Runde optional:  subtitle, intro (kurzer Text auf dem Rundenintro)
+#  Pro Runde optional:  subtitle, intro (kurzer Text auf dem Rundenintro),
+#                       example: false (Runde ohne Beispielfrage),
+#                       buzzer: true (Buzzer-Runde: keine Eingabe – wer zuerst auf dem
+#                         Handy buzzert, sagt die Antwort laut, der Host wertet sie;
+#                         Fragen darin haben keine options)
 #
 #  Tipp: Dateinamen dürfen ruhig verraten, was drauf ist – Spieler sehen sie nie.
 #  Prüfen:  npm run check-content
@@ -167,6 +171,8 @@ rounds:
 
   # ------------------------------------------------------------------
   - title: "Filmdialoge raten"
+    intro: "Buzzer-Runde: Wer den Film erkennt, buzzert und sagt die Antwort laut."
+    buzzer: true
     questions:
       # Quelle: https://youtu.be/6IHg_37lXSY  (Einspieler von 1:15 bis 1:40)
       # Nur Ton, damit das Bild den Film nicht verrät.
@@ -210,18 +216,67 @@ rounds:
 
   # ------------------------------------------------------------------
   #  Expertenrunde: jeder Durchgang ist eine eigene "Runde" im Ablauf.
-  #  Erste Frage = Beispiel (0 Punkte), dann Thema erraten, danach 5 Stufen.
+  #  Keine Beispielfrage: erst das Thema erraten, danach die Fragen dazu.
   - title: "Expertenrunde"
     subtitle: "Durchgang 1"
+    example: false
     questions:
-      # Quelle: https://youtu.be/f0FIdLyawrQ  (Einspieler volle Länge)
+      # Quelle: https://youtu.be/f0FIdLyawrQ  (Einspieler volle Länge, verdeckt = nur Ton)
       - label: "Welches Thema?"
-        prompt: "Welches Oberthema wird gesucht?"
-        video: "runde-6/esc-intro.mp4"
-        answer: "Eurovision Song Contest"
+        prompt: "Welcher internationale Musik-Wettbewerb wird gesucht?"
+        audio: "runde-6/esc-intro.m4a"
+        answer: "Eurovision Song Contest (ESC) – auch: Concours / Grand Prix Eurovision de la Chanson"
         points: 2
 
-      - label: "Stufe 1"
+      - label: "Frage 1/4"
+        prompt: "Wer gewann den letzten ESC?"
+        answer: "DARA für Bulgarien (mit „Bangaranga“)"
+
+      # Quelle: https://youtu.be/5MS_Fczs_98  (Einspieler 0:20–1:00)
+      - label: "Frage 2/4"
+        prompt: "Für welches Land trat 2025 folgender Act an?"
+        video: "runde-6/tommy-cash-espresso-macchiato.mp4"
+        start: 20
+        end: 60
+        answer: "Estland (Tommy Cash mit „Espresso Macchiato“)"
+
+      - label: "Frage 3/4"
         prompt: "Im Jahr 2010 gewann Deutschland ein zweites Mal den ESC. Angetreten ist für Deutschland Lena Meyer-Landrut. Doch welche*r Künstler*in hat den ersten ESC-Sieg für Deutschland entscheiden können?"
-        answer: "Nicole (1982 mit „Ein bißchen Frieden“)"
-        points: 1
+        answer: "Nicole / Nicole Seibert (1982 mit „Ein bißchen Frieden“)"
+
+      - label: "Frage 4/4"
+        prompt: "Nachdem Lena im Jahr 2010 den ESC gewann, fand 2011 der Wettbewerb in Düsseldorf statt. Wer war eine*r der Moderator*innen?"
+        answer: "Stefan Raab, Anke Engelke oder Judith Rakers"
+
+  # ------------------------------------------------------------------
+  - title: "Expertenrunde"
+    subtitle: "Durchgang 2"
+    example: false
+    questions:
+      # Quelle: https://youtu.be/clCFh5rbAIk  (Einspieler die ersten 30 Sekunden)
+      # Nur Ton: Das Video zeigt die ganze Zeit den Schriftzug „Game of Thrones“.
+      - label: "Welches Thema?"
+        prompt: "Welches Thema wird gesucht?"
+        audio: "runde-6/game-of-thrones-intro.m4a"
+        start: 0
+        end: 30
+        answer: "Game of Thrones – auch: Das Lied von Eis und Feuer / A Song of Ice and Fire, House of the Dragon"
+        points: 2
+
+      - label: "Frage 1/4"
+        prompt: "Wie hieß der erste König, der den Eisernen Thron beansprucht bzw. erschaffen hat?"
+        answer: "Aegon I. Targaryen, „der Eroberer“ (Aegon the Conqueror)"
+
+      - label: "Frage 2/4"
+        prompt: "Nennt eines der Sieben Königslande von Westeros."
+        answer: "Eines davon: der Norden, das Grüne Tal (the Vale), die Flusslande, die Westlande, die Weite (the Reach), die Sturmlande, Dorne"
+
+      - label: "Frage 3/4"
+        prompt: "In welcher Stadt befindet sich dieses Gebäude?"
+        image: "runde-6/haus-schwarz-weiss.jpg"
+        answer: "In der Freien Stadt Braavos (das Haus von Schwarz und Weiß)"
+
+      - label: "Frage 4/4"
+        prompt: "Zu welchem Haus gehört dieses Wappen?"
+        image: "runde-6/haus-dustin.png"
+        answer: "Haus Dustin (von Hügelstadt)"

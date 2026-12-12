@@ -125,6 +125,7 @@ function PlayerContent({ s }: { s: PlayerState }) {
         </div>
       );
     case 'question':
+      if (s.question!.type === 'buzzer') return <BuzzerInput s={s} />;
       return s.question!.type === 'choice' ? <ChoiceInput s={s} /> : <TextInput s={s} />;
     case 'closed':
       return (
@@ -135,6 +136,17 @@ function PlayerContent({ s }: { s: PlayerState }) {
       );
     case 'reveal': {
       const r = s.myResult!;
+      // Buzzer question without having buzzed: neither right nor wrong, just the solution.
+      if (s.buzz && !r.correct && !s.buzz.out.includes(s.me!.id)) {
+        return (
+          <div className="player__center result">
+            <div className="big-emoji">💡</div>
+            <p>
+              Lösung: <strong>{r.correctText}</strong>
+            </p>
+          </div>
+        );
+      }
       return (
         <div className={`player__center result ${r.correct ? 'result--ok' : 'result--bad'}`}>
           <div className="big-emoji">{r.correct ? '🎉' : '❌'}</div>
@@ -245,5 +257,46 @@ function TextInput({ s }: { s: PlayerState }) {
       {saved && !dirty && <p className="muted center">✓ Gesendet</p>}
       {error && <p className="error">{error}</p>}
     </form>
+  );
+}
+
+function BuzzerInput({ s }: { s: PlayerState }) {
+  const q = s.question!;
+  const b = s.buzz!;
+  const me = s.me!.id;
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [q.key, b.current]);
+
+  const nameOf = (id: string) => s.players.find((p) => p.id === id)?.name ?? '?';
+  const [mode, status] =
+    b.current === me
+      ? (['mine', 'Du bist dran! Sag deine Antwort laut.'] as const)
+      : b.out.includes(me)
+        ? (['locked', 'Leider falsch – bei dieser Frage bist du raus.'] as const)
+        : b.current
+          ? (['locked', `${nameOf(b.current)} ist dran …`] as const)
+          : !b.open
+            ? (['locked', 'Gleich geht’s los – der Buzzer wird frei, sobald der Ausschnitt läuft.'] as const)
+            : (['open', 'Du weißt es? Drück!'] as const);
+
+  const press = () => {
+    if (mode !== 'open') return;
+    navigator.vibrate?.(60);
+    socket.emit('player:buzz', q.key, (res) => setError(res.ok ? null : res.error));
+  };
+
+  return (
+    <div className="pq">
+      <QuestionHead s={s} />
+      <p className="pq__prompt">{q.prompt}</p>
+      <div className="buzzer">
+        {/* On touch, not on click: every millisecond counts. */}
+        <button type="button" className={`buzzer__btn is-${mode}`} disabled={mode !== 'open'} onPointerDown={press}>
+          {mode === 'mine' ? '🔔' : 'Buzz!'}
+        </button>
+        <p className="buzzer__status">{status}</p>
+        {error && <p className="error">{error}</p>}
+      </div>
+    </div>
   );
 }

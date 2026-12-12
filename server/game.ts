@@ -10,6 +10,7 @@ import type {
   PlayerState,
   PlayerSummary,
   AnswerEntry,
+  BuzzView,
   QuestionView,
   RoundView,
   ScreenState,
@@ -34,6 +35,7 @@ interface Persisted {
   answers: Record<string, Record<string, AnswerValue>>;
   grading: Record<string, Record<string, boolean>>;
   revealed: string[];
+  buzz?: { current: string | null; out: string[] };
 }
 
 const EMPTY_QUIZ: Quiz = { title: 'Weihnachtsquiz', rounds: [] };
@@ -50,6 +52,11 @@ export class Game {
   private grading: Record<string, Record<string, boolean>> = {};
   private revealed = new Set<string>();
   private media: MediaControl = { nonce: 0, playing: false, started: false };
+  // Buzzer question: who is answering right now, and who already answered wrong.
+  private buzzCurrent: string | null = null;
+  private buzzOut: string[] = [];
+  /** The buzz stopped the clip: it continues when the answer was wrong. */
+  private buzzResume = false;
   private saveTimer: NodeJS.Timeout | null = null;
 
   /** Called after every state change (used to broadcast). */
@@ -130,6 +137,7 @@ export class Game {
     const q = this.currentQuestion();
     if (this.phase !== 'question' || !q || q.key !== key) throw new Error('Die Frage ist nicht mehr offen.');
     if (!this.players.some((p) => p.id === playerId)) throw new Error('Unbekannter Spieler.');
+    if (q.type === 'buzzer') throw new Error('Bei dieser Frage wird gebuzzert.');
     const bucket = (this.answers[key] ??= {});
     if (q.type === 'choice') {
       if (!Number.isInteger(value) || (value as number) < 0 || (value as number) >= q.options!.length) {
@@ -140,6 +148,22 @@ export class Game {
       const text = String(value ?? '').trim().slice(0, 120);
       if (text) bucket[playerId] = text;
       else delete bucket[playerId];
+    }
+    this.changed();
+  }
+
+  /** The first player to buzz gets to answer; the clip stops so everybody can hear the answer. */
+  buzz(playerId: string, key: string) {
+    const q = this.currentQuestion();
+    if (this.phase !== 'question' || !q || q.key !== key || q.type !== 'buzzer') throw new Error('Die Frage ist nicht mehr offen.');
+    if (!this.players.some((p) => p.id === playerId)) throw new Error('Unbekannter Spieler.');
+    if (this.buzzOut.includes(playerId)) throw new Error('Du bist bei dieser Frage raus.');
+    if (this.buzzCurrent) throw new Error('Zu spät – jemand anderes war schneller.');
+    if (!this.buzzOpen()) throw new Error('Der Buzzer ist noch nicht freigegeben.');
+    this.buzzCurrent = playerId;
+    if (this.media.playing) {
+      this.media = { ...this.media, playing: false };
+      this.buzzResume = true;
     }
     this.changed();
   }
@@ -158,10 +182,12 @@ export class Game {
         this.changed();
         break;
       case 'replayMedia':
+        this.buzzResume = false;
         this.media = { nonce: this.media.nonce + 1, playing: true, started: true };
         this.changed(false);
         break;
       case 'resumeMedia':
+        this.buzzResume = false;
         // continues where it was stopped; never started yet → from the beginning
         this.media = this.media.started
           ? { ...this.media, playing: true }
@@ -169,8 +195,26 @@ export class Game {
         this.changed(false);
         break;
       case 'stopMedia':
+        this.buzzResume = false;
         this.media = { ...this.media, playing: false };
         this.changed(false);
+        break;
+      case 'judgeBuzz': {
+        const q = this.currentQuestion();
+        const id = this.buzzCurrent;
+        if (this.phase !== 'question' || q?.type !== 'buzzer' || !id) throw new Error('Gerade hat niemand gebuzzert.');
+        if (action.correct) {
+          this.grading[q.key] = { [id]: true };
+          this.reveal();
+        } else {
+          this.buzzOut.push(id);
+          this.releaseBuzz();
+        }
+        break;
+      }
+      case 'releaseBuzz':
+        if (this.phase !== 'question' || !this.buzzCurrent) throw new Error('Gerade hat niemand gebuzzert.');
+        this.releaseBuzz();
         break;
       case 'setGrade': {
         const q = this.currentQuestion();
@@ -188,6 +232,7 @@ export class Game {
       }
       case 'kick': {
         this.players = this.players.filter((p) => p.id !== action.playerId);
+        if (this.buzzCurrent === action.playerId) this.releaseBuzz();
         this.changed();
         return { kicked: action.playerId };
       }
@@ -203,6 +248,7 @@ export class Game {
         this.answers = {};
         this.grading = {};
         this.revealed.clear();
+        this.resetBuzz();
         this.players.forEach((p) => (p.adjust = 0));
         this.media = { ...this.media, playing: false };
         this.changed();
@@ -227,20 +273,13 @@ export class Game {
         this.startQuestion(0);
         return;
       case 'question':
-        this.close();
+        // Nothing to close with a buzzer question (answers were given out loud): straight to the solution.
+        if (this.currentQuestion()?.type === 'buzzer') this.reveal();
+        else this.close();
         return;
-      case 'closed': {
-        const q = this.currentQuestion()!;
-        this.phase = 'reveal';
-        this.revealed.add(q.key);
-        // The solution's own media starts right away: "Lösung zeigen" already is the host's decision.
-        if (q.revealMedia) {
-          const playable = q.revealMedia.kind !== 'image';
-          this.media = { nonce: this.media.nonce + 1, playing: playable, started: playable };
-        }
-        this.changed();
+      case 'closed':
+        this.reveal();
         return;
-      }
       case 'reveal':
         if (round && this.questionIndex + 1 < round.questions.length) this.startQuestion(this.questionIndex + 1);
         else {
@@ -262,6 +301,40 @@ export class Game {
     }
   }
 
+  private reveal() {
+    const q = this.currentQuestion();
+    if (!q) {
+      this.phase = 'lobby';
+      this.changed();
+      return;
+    }
+    this.phase = 'reveal';
+    this.revealed.add(q.key);
+    this.grading[q.key] ??= {};
+    this.buzzCurrent = null;
+    this.buzzResume = false;
+    // The solution's own media starts right away: "Lösung zeigen" already is the host's decision.
+    if (q.revealMedia) {
+      const playable = q.revealMedia.kind !== 'image';
+      this.media = { nonce: this.media.nonce + 1, playing: playable, started: playable };
+    }
+    this.changed();
+  }
+
+  /** Buzzers open again for everybody who isn't out; a clip stopped by the buzz continues. */
+  private releaseBuzz() {
+    this.buzzCurrent = null;
+    if (this.buzzResume) this.media = { ...this.media, playing: true };
+    this.buzzResume = false;
+    this.changed();
+  }
+
+  private resetBuzz() {
+    this.buzzCurrent = null;
+    this.buzzOut = [];
+    this.buzzResume = false;
+  }
+
   private enterRound(index: number) {
     this.phase = 'roundIntro';
     this.roundIndex = index;
@@ -277,6 +350,7 @@ export class Game {
     delete this.answers[q.key];
     delete this.grading[q.key];
     this.revealed.delete(q.key);
+    this.resetBuzz();
     this.phase = 'question';
     // Audio/video doesn't start by itself: the host starts it when everyone is ready.
     this.media = { nonce: this.media.nonce + 1, playing: false, started: false };
@@ -326,6 +400,18 @@ export class Game {
     return q.type === 'choice' ? (q.options![value as number]?.label ?? null) : String(value);
   }
 
+  /** Buzzers work once the question's clip has been started (right away without one) and nobody is answering. */
+  private buzzOpen(): boolean {
+    const q = this.currentQuestion();
+    const hasClip = !!q?.media && q.media.kind !== 'image';
+    return this.phase === 'question' && !this.buzzCurrent && (!hasClip || this.media.started);
+  }
+
+  private buzzView(): BuzzView | undefined {
+    if (!this.showsQuestion() || this.currentQuestion()?.type !== 'buzzer') return undefined;
+    return { open: this.buzzOpen(), current: this.buzzCurrent, out: [...this.buzzOut] };
+  }
+
   private showsQuestion() {
     return this.phase === 'question' || this.phase === 'closed' || this.phase === 'reveal';
   }
@@ -342,7 +428,8 @@ export class Game {
   private questionView(): QuestionView | undefined {
     if (!this.showsQuestion()) return undefined;
     const q = this.currentQuestion();
-    if (!q) return undefined;
+    const round = this.quiz.rounds[this.roundIndex];
+    if (!q || !round) return undefined;
     return {
       key: q.key,
       type: q.type,
@@ -353,8 +440,9 @@ export class Game {
       options: q.options?.map((o) => (o.image ? { image: o.image } : { label: o.label })),
       points: q.points,
       example: q.example,
-      number: this.questionIndex,
-      count: this.quiz.rounds[this.roundIndex].questions.length - 1,
+      // Numbered without the example question.
+      number: this.questionIndex + (round.example ? 0 : 1),
+      count: round.questions.length - (round.example ? 1 : 0),
     };
   }
 
@@ -377,6 +465,7 @@ export class Game {
       title: this.quiz.title,
       round: this.roundView(),
       question: this.questionView(),
+      buzz: this.buzzView(),
       players: this.playerSummaries(),
     };
   }
@@ -443,8 +532,8 @@ export class Game {
     const lastRound = this.roundIndex + 1 >= this.quiz.rounds.length;
     const nextLabel: Record<Phase, string> = {
       lobby: 'Quiz starten',
-      roundIntro: 'Beispielfrage',
-      question: 'Antworten schließen & zeigen',
+      roundIntro: round?.example === false ? 'Erste Frage' : 'Beispielfrage',
+      question: q?.type === 'buzzer' ? 'Lösung zeigen' : 'Antworten schließen & zeigen',
       closed: 'Lösung zeigen',
       reveal: !lastQuestion ? 'Nächste Frage' : lastRound ? 'Endergebnis' : 'Zwischenstand',
       scoreboard: 'Nächste Runde',
@@ -461,7 +550,14 @@ export class Game {
             name: p.name,
             connected: p.sockets > 0,
             answer: given[p.id] ?? null,
-            answerText: this.answerText(q, given[p.id]),
+            answerText:
+              q.type === 'buzzer'
+                ? this.buzzCurrent === p.id
+                  ? '🔔 ist dran'
+                  : this.buzzOut.includes(p.id)
+                    ? '✗ falsch geantwortet'
+                    : null
+                : this.answerText(q, given[p.id]),
             correct: !!graded[p.id],
           }))
         : [],
@@ -496,6 +592,7 @@ export class Game {
       answers: this.answers,
       grading: this.grading,
       revealed: [...this.revealed],
+      buzz: { current: this.buzzCurrent, out: this.buzzOut },
     };
     try {
       fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
@@ -518,6 +615,8 @@ export class Game {
       this.answers = d.answers ?? {};
       this.grading = d.grading ?? {};
       this.revealed = new Set(d.revealed ?? []);
+      this.buzzCurrent = d.buzz?.current ?? null;
+      this.buzzOut = d.buzz?.out ?? [];
       this.ensureValidPosition();
       console.log(`Spielstand wiederhergestellt (${this.players.length} Spieler, Phase: ${this.phase}).`);
     } catch (e) {

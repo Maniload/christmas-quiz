@@ -157,6 +157,14 @@ h2,
   background: var(--bad) !important;
   border-color: transparent;
 }
+.btn--ok {
+  background: var(--ok);
+  border-color: transparent;
+}
+.btn--bad {
+  background: var(--bad);
+  border-color: transparent;
+}
 
 .input {
   width: 100%;
@@ -200,6 +208,11 @@ h2,
 .chip--done {
   background: var(--ok);
   border-color: transparent;
+}
+/* buzzer: answered wrong, locked for this question */
+.chip--out {
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 
 /* ---------- answer cards (shared TV + phone) ---------- */
@@ -689,6 +702,35 @@ body[data-view='screen'] {
   line-height: 1.25;
 }
 
+/* Buzzer question: who is answering, then who knew it. */
+.buzzstage {
+  align-items: center;
+}
+.buzzstage__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 1.5em;
+  font-weight: 700;
+}
+.buzzstage .chip--buzz {
+  font-size: 1em;
+  padding: 0.35em 1em;
+  background: var(--gold);
+  color: #3a2a00;
+  box-shadow: 0 0 0 0.25em color-mix(in srgb, var(--gold) 30%, transparent), 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.buzzstage__row.is-correct .chip--buzz {
+  background: var(--ok);
+  color: white;
+  box-shadow: 0 0 0 0.25em color-mix(in srgb, var(--ok) 30%, transparent), 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.is-split .buzzstage__row {
+  flex-direction: column;
+  gap: 0.25em;
+  font-size: 1.1em;
+}
+
 .answered {
   font-size: clamp(1.1rem, 2vw, 1.8rem);
 }
@@ -919,6 +961,62 @@ body[data-view='screen'] {
   bottom: 14px;
 }
 
+/* buzzer round: one big button instead of an input */
+.buzzer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+}
+.buzzer__btn {
+  width: min(72vw, 300px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 6px solid rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle at 35% 30%, #ff6b7d, var(--red) 55%, #8f1020);
+  color: white;
+  font: inherit;
+  font-family: var(--display);
+  font-size: 2.6rem;
+  font-weight: 900;
+  box-shadow: 0 10px 0 #6d0c18, 0 18px 40px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.2s, opacity 0.2s;
+}
+.buzzer__btn:active:not(:disabled) {
+  transform: translateY(8px);
+  box-shadow: 0 2px 0 #6d0c18, 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.buzzer__btn.is-locked {
+  filter: grayscale(1);
+  opacity: 0.35;
+  cursor: default;
+}
+.buzzer__btn.is-mine {
+  background: radial-gradient(circle at 35% 30%, #ffe08a, var(--gold) 55%, #b8860b);
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--gold) 35%, transparent), 0 18px 40px rgba(0, 0, 0, 0.5);
+  font-size: 5rem;
+  cursor: default;
+  animation: buzz-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes buzz-pulse {
+  to {
+    box-shadow: 0 0 0 22px color-mix(in srgb, var(--gold) 15%, transparent), 0 18px 40px rgba(0, 0, 0, 0.5);
+  }
+}
+.buzzer__status {
+  margin: 0;
+  font-size: 1.2rem;
+  min-height: 2.6em;
+}
+
 /* ---------- host ---------- */
 
 .host {
@@ -965,6 +1063,26 @@ body[data-view='screen'] {
 }
 .host__solution {
   color: var(--gold);
+}
+.host__buzz {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
+  border: 1px solid var(--gold);
+}
+.host__buzz p {
+  margin: 0;
+  font-size: 1.2rem;
+  text-align: center;
+}
+.host__buzz-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
 }
 .host__rounds {
   display: flex;

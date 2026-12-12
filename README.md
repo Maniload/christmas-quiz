@@ -18,6 +18,7 @@ Lobby → Rundenintro → Beispielfrage → Frage → **Antworten schließen & z
 - **Kein Zeitlimit**: Eine Frage bleibt offen, bis der Host sie schließt. Bei Bedarf lässt sie sich wieder öffnen.
 - **Audio & Video** starten erst, wenn der Host **▶ Abspielen** drückt. Danach gibt es „Stopp“, „Weiter“ und „Von vorn“. Der Ton wird weich ein- und ausgeblendet.
 - **Freitext**: Während die Antworten auf dem TV stehen, tippen die Hosts an, wer richtig liegt. Die Bewertung ist erst nach dem Aufdecken auf dem TV zu sehen.
+- **Buzzer-Runde** (`buzzer: true`, z. B. Filmdialoge): Das Handy ist ein Buzzer, eingegeben wird nichts. Die Buzzer werden frei, sobald der Host den Ausschnitt startet. Wer zuerst drückt, ist dran: Der Ton stoppt, der TV zeigt den Namen, und das Team sagt die Antwort laut. Der Host tippt **✓ Richtig** (gibt Punkte und zeigt die Lösung) oder **✗ Falsch** (das Team ist bei dieser Frage raus, der Ausschnitt läuft weiter und die anderen dürfen buzzern). Weiß es niemand, deckt **Lösung zeigen** auf.
 - Spieler können ihre Antwort ändern, solange die Frage offen ist.
 - Feste Punkte, die sich pro Frage über `points` einstellen lassen.
 - Ein Handy-Reload oder ein Server-Neustart ist kein Problem: Spieler und Spielstand bleiben erhalten.
@@ -36,7 +37,8 @@ Tipps:
 - Audio und Video: mp3, m4a, mp4 oder webm. Mit `start`/`end` (Sekunden) spielt ihr nur einen Ausschnitt ab.
 - Dateinamen dürfen die Lösung verraten, denn Spieler sehen nur gehashte URLs.
 - Mit `reveal:` bekommt eine Frage ein eigenes Bild, Audio oder Video für die Auflösung, z. B. das Musikvideo zum Song: `reveal: { video: "runde-2/song.mp4", start: 30, end: 45 }`. Es ersetzt dann das Medium der Frage und startet automatisch.
-- Expertenrunde: Jeder Durchgang ist eine eigene Runde in der YAML. Erste Frage = Beispiel, dann „Thema erraten“, danach `label: "Stufe 1"` usw. mit steigenden `points`.
+- Buzzer-Runde: `buzzer: true` an der Runde. Die Fragen darin haben keine `options`.
+- Expertenrunde: Jeder Durchgang ist eine eigene Runde in der YAML, mit `example: false` ohne Beispielfrage. Erst „Thema erraten“, danach die Fragen zum Thema.
 
 ## Lokal entwickeln
 

@@ -18,6 +18,13 @@ for (let i = 0; i < COUNT; i++) {
   s.on('state:player', (st: PlayerState) => {
     const q = st.question;
     if (st.phase !== 'question' || !q || answered === q.key) return;
+    if (q.type === 'buzzer') {
+      // waits until the buzzer is free, then buzzes after a moment (often too late – that's fine)
+      if (!st.buzz?.open) return;
+      answered = q.key;
+      setTimeout(() => s.emit('player:buzz', q.key, () => {}), 1000 + Math.random() * 4000);
+      return;
+    }
     answered = q.key;
     const delay = 1000 + Math.random() * 6000;
     setTimeout(() => {

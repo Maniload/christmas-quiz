@@ -9,7 +9,8 @@ export type Phase =
   | 'scoreboard' // standings after a round
   | 'finished'; // final ranking
 
-export type QuestionType = 'choice' | 'text';
+/** buzzer: no input – players buzz on their phone and give the answer out loud, the host judges it. */
+export type QuestionType = 'choice' | 'text' | 'buzzer';
 
 export interface MediaView {
   kind: 'image' | 'audio' | 'video';
@@ -32,7 +33,7 @@ export interface QuestionView {
   media?: MediaView;
   options?: OptionView[];
   points: number;
-  example: boolean; // first question of a round: shown for illustration, gives no points
+  example: boolean; // first question of a round (if the round has one): for illustration, gives no points
   number: number; // 1-based, not counting the example
   count: number; // questions in round, not counting the example
 }
@@ -77,11 +78,22 @@ export interface SolutionView {
   media?: MediaView; // shown instead of the question's media, e.g. the music video
 }
 
+/** Buzzer state of the current buzzer question. */
+export interface BuzzView {
+  /** Buzzers can be pressed: the clip has been started (if there is one) and nobody is answering. */
+  open: boolean;
+  /** The player who buzzed and is answering now. */
+  current: string | null;
+  /** Players who answered wrong: their buzzer stays locked for this question. */
+  out: string[];
+}
+
 export interface BaseState {
   phase: Phase;
   title: string;
   round?: RoundView;
   question?: QuestionView;
+  buzz?: BuzzView; // only with a buzzer question
   players: PlayerSummary[]; // sorted by score desc
 }
 
@@ -126,6 +138,8 @@ export type HostAction =
   | { type: 'replayMedia' }
   | { type: 'stopMedia' }
   | { type: 'resumeMedia' }
+  | { type: 'judgeBuzz'; correct: boolean } // right → solution; wrong → that player is out, buzzers open again
+  | { type: 'releaseBuzz' } // ignore the buzz (e.g. by mistake), without locking the player out
   | { type: 'setGrade'; playerId: string; correct: boolean }
   | { type: 'adjustScore'; playerId: string; delta: number }
   | { type: 'kick'; playerId: string }
@@ -142,6 +156,7 @@ export interface ClientToServer {
   'player:join': (name: string, cb: (res: Ack<{ token: string }>) => void) => void;
   'player:resume': (token: string, cb: (res: Ack) => void) => void;
   'player:answer': (data: { key: string; value: number | string }, cb: (res: Ack) => void) => void;
+  'player:buzz': (key: string, cb: (res: Ack) => void) => void;
 }
 
 export interface ServerToClient {

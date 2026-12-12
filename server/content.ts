@@ -39,6 +39,10 @@ const RoundSchema = z
     title: z.string().min(1),
     subtitle: z.string().optional(),
     intro: z.string().optional(),
+    /** false: the round starts right away, without an example question. */
+    example: z.boolean().default(true),
+    /** true: buzzer round – players buzz on their phone and answer out loud, no input. */
+    buzzer: z.boolean().default(false),
     questions: z.array(QuestionSchema).min(1),
   })
   .strict();
@@ -73,7 +77,7 @@ export interface Question {
   correctIndex?: number;
   correctText: string;
   points: number;
-  /** First question of each round: for illustration only, gives no points. */
+  /** First question of a round (unless the round has `example: false`): for illustration only, gives no points. */
   example: boolean;
 }
 
@@ -81,6 +85,8 @@ export interface Round {
   title: string;
   subtitle?: string;
   intro?: string;
+  /** Whether the first question is an example question. */
+  example: boolean;
   questions: Question[];
 }
 
@@ -159,6 +165,7 @@ export function loadQuiz(contentDir: string): LoadedContent {
     title: r.title,
     subtitle: r.subtitle,
     intro: r.intro,
+    example: r.example,
     questions: r.questions.map((q, qi) => {
       const where = `Runde ${ri + 1} ("${r.title}"), Frage ${qi + 1}`;
 
@@ -173,10 +180,14 @@ export function loadQuiz(contentDir: string): LoadedContent {
         media: m,
         revealMedia,
         correctText: q.answer,
-        example: qi === 0,
-        points: qi === 0 ? 0 : (q.points ?? data.defaults.points),
+        example: r.example && qi === 0,
+        points: r.example && qi === 0 ? 0 : (q.points ?? data.defaults.points),
       };
 
+      if (r.buzzer) {
+        if (q.options) errors.push(`• ${where}: in einer Buzzer-Runde gibt es keine options`);
+        return { ...base, type: 'buzzer' as const };
+      }
       if (!q.options) return { ...base, type: 'text' as const };
 
       const options = q.options.map((o) =>

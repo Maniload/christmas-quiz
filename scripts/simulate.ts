@@ -59,6 +59,40 @@ assert(hs.players.length >= 3, 'host sees players');
 let qCount = 0;
 let expected = 0; // points Anna should have (non-example questions only)
 while (hs.phase !== 'finished') {
+  if (hs.phase === 'question' && hs.question!.type === 'buzzer') {
+    qCount++;
+    const q = hs.question!;
+    const [anna, ben, cleo] = players;
+    const buzz = (p: (typeof players)[number]) => p.s.emitWithAck('player:buzz', q.key);
+    const typed = await anna.s.emitWithAck('player:answer', { key: q.key, value: 'x' });
+    assert(!typed.ok, 'no typed answers in a buzzer round');
+    if (q.media && q.media.kind !== 'image') {
+      assert(!(await buzz(anna)).ok, 'buzzer locked until the clip is started');
+      await act({ type: 'replayMedia' });
+    }
+    assert(hs.buzz?.open, 'buzzer open');
+    // Ben is first and wrong, then Anna gets it.
+    assert((await buzz(ben)).ok, 'Ben buzzes');
+    assert(!(await buzz(anna)).ok, 'second buzz rejected');
+    await wait(60);
+    assert(ss.buzz?.current === hs.answers.find((a) => a.name === 'Ben')!.playerId, 'TV shows who buzzed');
+    if (q.media && q.media.kind !== 'image') assert(!ss.media.playing, 'buzz stops the clip');
+    await act({ type: 'judgeBuzz', correct: false });
+    if (q.media && q.media.kind !== 'image') assert(ss.media.playing, 'clip continues after a wrong answer');
+    assert(!(await buzz(ben)).ok, 'wrong team stays locked');
+    assert((await buzz(anna)).ok, 'Anna buzzes');
+    await act({ type: 'judgeBuzz', correct: true });
+    assert((hs.phase as string) === 'reveal', 'right answer reveals');
+    await wait(60);
+    assert(anna.state?.myResult?.correct === true, `Anna correct on ${q.key}`);
+    assert(ben.state?.myResult?.correct === false && ben.state.buzz?.out.length === 1, `Ben out on ${q.key}`);
+    assert(cleo.state?.myResult?.correct === false, 'Cleo no points');
+    assert(ss.solution?.correctText === hs.correctText, 'TV shows solution after reveal');
+    assert(ss.answers?.filter((a) => a.correct).map((a) => a.name).join() === 'Anna', 'TV shows who knew it');
+    if (q.example) assert(anna.state?.myResult?.points === 0, 'example gives no points');
+    else expected += q.points;
+    continue;
+  }
   if (hs.phase === 'question') {
     qCount++;
     const q = hs.question!;

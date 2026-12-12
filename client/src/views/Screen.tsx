@@ -112,7 +112,7 @@ const FADE_IN_LATE = { ...FADE_IN, transition: { opacity: { duration: 0.3, delay
 
 function QuestionScreen({ s }: { s: ScreenState }) {
   const q = s.question!;
-  const { answers, solution } = s;
+  const { answers, solution, buzz } = s;
   // With the solution, its own media (e.g. the music video) replaces the question's.
   const media = solution?.media ?? q.media;
   // Audio with answer options plays invisibly, so the options get the whole space.
@@ -122,10 +122,17 @@ function QuestionScreen({ s }: { s: ScreenState }) {
   const split = !!solution?.media && solution.media.kind !== 'audio';
   const imageOptions = q.options?.some((o) => o.image);
 
+  // Buzzer question: the player answering, and with the solution those who knew it.
+  const buzzing = buzz?.current ? s.players.find((p) => p.id === buzz.current) : undefined;
+  const winners = q.type === 'buzzer' && solution ? (answers ?? []).filter((a) => a.correct) : [];
+  useBuzzSound(buzz?.current ?? null);
+
   // Once closed, a player's badge moves from the bar to their answer. Players without an
   // answer to a choice question have no option to go to, so they stay in the bar.
   const placed = new Set(
-    (answers ?? []).filter((a) => q.type === 'text' || a.choice !== undefined).map((a) => a.playerId),
+    q.type === 'buzzer'
+      ? [...(buzzing ? [buzzing.id] : []), ...winners.map((w) => w.playerId)]
+      : (answers ?? []).filter((a) => q.type === 'text' || a.choice !== undefined).map((a) => a.playerId),
   );
   const barOrder = new Map(s.players.map((p, i) => [p.id, i]));
   const badge = (playerId: string, content: ReactNode, className = '') => (
@@ -168,6 +175,28 @@ function QuestionScreen({ s }: { s: ScreenState }) {
               </motion.div>
             )}
 
+            {q.type === 'buzzer' && (buzzing || solution) && (
+              <motion.div layout="position" className="textreveal buzzstage">
+                {solution && (
+                  <motion.div layout="position" className="textreveal__answer" {...FADE_IN_LATE}>
+                    {solution.correctText}
+                  </motion.div>
+                )}
+                {buzzing && (
+                  <div className="buzzstage__row">
+                    {badge(buzzing.id, buzzing.name, 'chip--buzz')}
+                    <motion.span {...FADE_IN_LATE}>ist dran!</motion.span>
+                  </div>
+                )}
+                {winners.map((w) => (
+                  <div key={w.playerId} className="buzzstage__row is-correct">
+                    {badge(w.playerId, w.name, 'chip--buzz')}
+                    <motion.span {...FADE_IN_LATE}>hat’s gewusst!</motion.span>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+
             {q.type === 'text' && answers && (
               <motion.div layout="position" className="textreveal">
                 {solution && (
@@ -201,12 +230,45 @@ function QuestionScreen({ s }: { s: ScreenState }) {
           <div className="chips">
             {s.players
               .filter((p) => !placed.has(p.id))
-              .map((p) => badge(p.id, `${p.answered ? '✓ ' : ''}${p.name}`, p.answered ? 'chip--done' : ''))}
+              .map((p) =>
+                buzz?.out.includes(p.id)
+                  ? badge(p.id, p.name, 'chip--out')
+                  : badge(p.id, `${p.answered ? '✓ ' : ''}${p.name}`, p.answered ? 'chip--done' : ''),
+              )}
           </div>
         </footer>
       </motion.div>
     </MotionConfig>
   );
+}
+
+/** A short bell on the TV when someone buzzes (generated, no sound file needed). */
+function useBuzzSound(current: string | null) {
+  useEffect(() => {
+    if (!current) return;
+    try {
+      const ctx = new AudioContext();
+      const now = ctx.currentTime;
+      for (const [freq, gain] of [
+        [1046.5, 0.35],
+        [1568, 0.18],
+        [2093, 0.08],
+      ] as const) {
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.frequency.value = freq;
+        env.gain.setValueAtTime(0, now);
+        env.gain.linearRampToValueAtTime(gain, now + 0.01);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+        osc.connect(env).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.5);
+      }
+      setTimeout(() => ctx.close(), 2000);
+    } catch {
+      // no sound, no problem
+    }
+  }, [current]);
 }
 
 /** A player's badge. Rendered with the same layoutId in the bar and at the answer, so it flies over. */
