@@ -33,7 +33,14 @@
 #                       example: false (Runde ohne Beispielfrage),
 #                       buzzer: true (Buzzer-Runde: keine Eingabe – wer zuerst auf dem
 #                         Handy buzzert, sagt die Antwort laut, der Host wertet sie;
-#                         Fragen darin haben keine options)
+#                         Fragen darin haben keine options),
+#                       music: true/false (Hintergrundmusik in der Runde an/aus;
+#                         ohne Angabe läuft sie nur in Runden ganz ohne Audio/Video)
+#
+#  Hintergrundmusik (ganz oben, unter defaults):
+#    music: { audio: "hintergrund/datei.m4a", volume: 0.25 }   (volume 0–1)
+#    Läuft leise in Schleife vom Rundenintro bis zur letzten Auflösung der Runde.
+#    Der Host kann sie im Panel ausschalten.
 #
 #  Tipp: Dateinamen dürfen ruhig verraten, was drauf ist – Spieler sehen sie nie.
 #  Prüfen:  npm run check-content
@@ -43,6 +50,10 @@ title: "Weihnachtsquiz 2026"
 
 defaults:
   points: 1    # Punkte pro richtiger Antwort
+
+# Rätselmusik aus „Professor Layton and the New World of Steam“ (Demo-Version „Puzzles“)
+# Quelle: https://youtu.be/nCxtYiTN1EA
+music: { audio: "hintergrund/layton-raetselmusik.m4a", volume: 0.25 }
 
 rounds:
   # ------------------------------------------------------------------

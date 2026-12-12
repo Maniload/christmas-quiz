@@ -1064,6 +1064,9 @@ body[data-view='screen'] {
 .host__solution {
   color: var(--gold);
 }
+.host__music {
+  align-self: flex-start;
+}
 .host__buzz {
   display: flex;
   flex-direction: column;

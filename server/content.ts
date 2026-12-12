@@ -43,6 +43,8 @@ const RoundSchema = z
     example: z.boolean().default(true),
     /** true: buzzer round – players buzz on their phone and answer out loud, no input. */
     buzzer: z.boolean().default(false),
+    /** Background music in this round. Default: only if no question in it has audio or video. */
+    music: z.boolean().optional(),
     questions: z.array(QuestionSchema).min(1),
   })
   .strict();
@@ -54,6 +56,11 @@ const QuizSchema = z
       .object({ points: z.number().min(0).default(1) })
       .strict()
       .default({}),
+    /** Quiet background music for rounds without audio/video of their own. */
+    music: z
+      .object({ audio: z.string().min(1), volume: z.number().min(0).max(1).default(0.25) })
+      .strict()
+      .optional(),
     rounds: z.array(RoundSchema).min(1),
   })
   .strict();
@@ -87,11 +94,14 @@ export interface Round {
   intro?: string;
   /** Whether the first question is an example question. */
   example: boolean;
+  /** Whether the background music plays in this round. */
+  music: boolean;
   questions: Question[];
 }
 
 export interface Quiz {
   title: string;
+  music?: { url: string; volume: number };
   rounds: Round[];
 }
 
@@ -166,6 +176,7 @@ export function loadQuiz(contentDir: string): LoadedContent {
     subtitle: r.subtitle,
     intro: r.intro,
     example: r.example,
+    music: r.music ?? !r.questions.some((q) => q.audio || q.video || q.reveal?.audio || q.reveal?.video),
     questions: r.questions.map((q, qi) => {
       const where = `Runde ${ri + 1} ("${r.title}"), Frage ${qi + 1}`;
 
@@ -203,8 +214,10 @@ export function loadQuiz(contentDir: string): LoadedContent {
     }),
   }));
 
+  const music = data.music && { url: registerMedia(data.music.audio, 'music'), volume: data.music.volume };
+
   if (errors.length) throw new Error(`Fehler in quiz.yaml:\n${errors.join('\n')}`);
-  return { quiz: { title: data.title, rounds }, media };
+  return { quiz: { title: data.title, music, rounds }, media };
 }
 
 function formatPath(p: (string | number)[]): string {

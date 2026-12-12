@@ -90,6 +90,12 @@ export function Host() {
           {state.nextLabel} ▶
         </button>
         {error && <p className="error">{error}</p>}
+        {state.music && (
+          <button className="btn btn--small host__music" onClick={() => act({ type: 'toggleMusic' })}>
+            {state.music.on ? '🎵 Hintergrundmusik an' : '🔇 Hintergrundmusik aus'}
+            {state.music.on && !state.music.playing && <span className="muted"> (gerade still)</span>}
+          </button>
+        )}
       </section>
 
       {state.contentError && (

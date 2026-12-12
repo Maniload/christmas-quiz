@@ -2,7 +2,7 @@ import { motion, MotionConfig, type Transition } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PlayerSummary, ScreenState } from '../../../shared/types.ts';
-import { MediaPlayer, OptionCard, Snow } from '../components.tsx';
+import { BackgroundMusic, MediaPlayer, OptionCard, Snow } from '../components.tsx';
 import { socket, useConnected, useOnConnect } from '../socket.ts';
 
 export function Screen() {
@@ -38,6 +38,7 @@ export function Screen() {
     <div className={`screen screen--${state?.phase ?? 'loading'}`}>
       <Snow />
       {!connected && <div className="offline">Verbindung getrennt – verbinde neu …</div>}
+      {state?.music && <BackgroundMusic key={state.music.url} music={state.music} />}
       {state && <ScreenContent s={state} />}
     </div>
   );

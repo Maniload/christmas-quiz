@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { MediaControl, MediaView, OptionView } from '../../shared/types.ts';
+import type { MediaControl, MediaView, MusicView, OptionView } from '../../shared/types.ts';
 
 export const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -56,12 +56,15 @@ const FADE_OUT = 1;
  */
 class Fader {
   end?: number;
+  /** Full volume (background music plays quietly). */
+  max = 1;
   // A timer, not requestAnimationFrame: that stops in a hidden tab or covered window, and the sound would stay silent.
   private timer = 0;
   private playStart = 0;
   private stopStart: number | null = null;
   private onStopped: (() => void) | null = null;
   private active = false;
+  private lastTime = 0;
 
   constructor(private el: HTMLMediaElement) {}
 
@@ -107,11 +110,14 @@ class Fader {
     const tick = () => {
       const { el } = this;
       const now = performance.now();
+      // A looping element fades out before the end and in again after jumping back to the start.
+      if (el.loop && el.currentTime + 0.5 < this.lastTime) this.playStart = now;
+      this.lastTime = el.currentTime;
       const end = this.end ?? el.duration;
       const fadeIn = (now - this.playStart) / 1000 / FADE_IN;
       const fadeEnd = Number.isFinite(end) ? (end - el.currentTime) / FADE_OUT : 1;
       const fadeStop = this.stopStart === null ? 1 : 1 - (now - this.stopStart) / 1000 / FADE_OUT;
-      el.volume = Math.max(0, Math.min(1, fadeIn, fadeEnd, fadeStop));
+      el.volume = Math.max(0, Math.min(1, fadeIn, fadeEnd, fadeStop)) * this.max;
       if (fadeStop <= 0 || (this.end !== undefined && el.currentTime >= this.end) || el.ended) {
         const then = this.onStopped;
         this.onStopped = null;
@@ -238,6 +244,31 @@ function MediaElement({
       )}
     </span>
   );
+}
+
+/** Quiet looping background music on the TV. Pauses (fading out) in between and continues where it was. */
+export function BackgroundMusic({ music }: { music: MusicView }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const fader = useRef<Fader | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const f = new Fader(el);
+    fader.current = f;
+    return () => {
+      f.dispose();
+      el.pause();
+    };
+  }, []);
+
+  useEffect(() => {
+    const f = fader.current!;
+    f.max = music.volume;
+    if (!music.playing) f.stop();
+    else if (ref.current!.paused || f.stopping) f.play();
+  }, [music.playing, music.volume]);
+
+  return <audio ref={ref} src={music.url} loop preload="auto" />;
 }
 
 /** Two-step button for destructive actions (no browser confirm dialogs). */

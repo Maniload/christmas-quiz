@@ -158,5 +158,18 @@ const afterReopen = await again.emitWithAck('player:answer', { key, value: 0 });
 assert(afterReopen.ok, 'answer accepted after reopen');
 await act({ type: 'resetGame' });
 
+// Background music (if configured): plays in a round without audio/video, the host can switch it off.
+if (ss.music) {
+  assert(!ss.music.playing, 'no music in the lobby');
+  await act({ type: 'gotoRound', round: 0 });
+  assert(ss.music.playing, 'music in round 1 (no audio/video)');
+  await act({ type: 'toggleMusic' });
+  assert(!ss.music.playing && hs.music?.on === false, 'host switches music off');
+  await act({ type: 'toggleMusic' });
+  await act({ type: 'gotoRound', round: 1 });
+  assert(!ss.music.playing, 'no music in a round with audio');
+  await act({ type: 'resetGame' });
+}
+
 console.log('✅ Alle Checks bestanden');
 process.exit(0);

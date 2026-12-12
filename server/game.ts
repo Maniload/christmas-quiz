@@ -36,6 +36,7 @@ interface Persisted {
   grading: Record<string, Record<string, boolean>>;
   revealed: string[];
   buzz?: { current: string | null; out: string[] };
+  musicOn?: boolean;
 }
 
 const EMPTY_QUIZ: Quiz = { title: 'Weihnachtsquiz', rounds: [] };
@@ -57,6 +58,8 @@ export class Game {
   private buzzOut: string[] = [];
   /** The buzz stopped the clip: it continues when the answer was wrong. */
   private buzzResume = false;
+  /** The host can switch the background music off. */
+  private musicOn = true;
   private saveTimer: NodeJS.Timeout | null = null;
 
   /** Called after every state change (used to broadcast). */
@@ -212,6 +215,10 @@ export class Game {
         }
         break;
       }
+      case 'toggleMusic':
+        this.musicOn = !this.musicOn;
+        this.changed();
+        break;
       case 'releaseBuzz':
         if (this.phase !== 'question' || !this.buzzCurrent) throw new Error('Gerade hat niemand gebuzzert.');
         this.releaseBuzz();
@@ -407,6 +414,17 @@ export class Game {
     return this.phase === 'question' && !this.buzzCurrent && (!hasClip || this.media.started);
   }
 
+  /** Background music: from the round intro to the last solution of a round without audio/video of its own. */
+  private musicPlaying(): boolean {
+    const round = this.quiz.rounds[this.roundIndex];
+    if (!this.quiz.music || !this.musicOn || !round?.music) return false;
+    if (!['roundIntro', 'question', 'closed', 'reveal'].includes(this.phase)) return false;
+    // Never on top of a clip (only possible with `music: true` in a round with audio/video).
+    const q = this.showsQuestion() ? this.currentQuestion() : undefined;
+    const shown = this.phase === 'reveal' && q?.revealMedia ? q.revealMedia : q?.media;
+    return !shown || shown.kind === 'image';
+  }
+
   private buzzView(): BuzzView | undefined {
     if (!this.showsQuestion() || this.currentQuestion()?.type !== 'buzzer') return undefined;
     return { open: this.buzzOpen(), current: this.buzzCurrent, out: [...this.buzzOut] };
@@ -490,6 +508,7 @@ export class Game {
     return {
       ...this.base(),
       media: this.media,
+      music: this.quiz.music && { ...this.quiz.music, playing: this.musicPlaying() },
       answers: shown ? this.answersView(q) : undefined,
       solution:
         shown && this.phase === 'reveal'
@@ -542,6 +561,7 @@ export class Game {
     return {
       ...base,
       media: this.media,
+      music: this.quiz.music && { on: this.musicOn, playing: this.musicPlaying() },
       mediaKind: (this.phase === 'reveal' && q?.revealMedia ? q.revealMedia : q?.media)?.kind,
       correctText: q?.correctText,
       answers: q
@@ -593,6 +613,7 @@ export class Game {
       grading: this.grading,
       revealed: [...this.revealed],
       buzz: { current: this.buzzCurrent, out: this.buzzOut },
+      musicOn: this.musicOn,
     };
     try {
       fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
@@ -617,6 +638,7 @@ export class Game {
       this.revealed = new Set(d.revealed ?? []);
       this.buzzCurrent = d.buzz?.current ?? null;
       this.buzzOut = d.buzz?.out ?? [];
+      this.musicOn = d.musicOn ?? true;
       this.ensureValidPosition();
       console.log(`Spielstand wiederhergestellt (${this.players.length} Spieler, Phase: ${this.phase}).`);
     } catch (e) {

@@ -53,6 +53,13 @@ export interface MediaControl {
   started: boolean;
 }
 
+/** Quiet background music on the TV (rounds without audio/video of their own). */
+export interface MusicView {
+  url: string;
+  volume: number; // 0–1
+  playing: boolean;
+}
+
 export interface PlayerSummary {
   id: string;
   name: string;
@@ -99,6 +106,7 @@ export interface BaseState {
 
 export interface ScreenState extends BaseState {
   media: MediaControl;
+  music?: MusicView; // only if the quiz has background music
   answers?: AnswerEntry[]; // set when closed or revealed
   solution?: SolutionView; // set when revealed
 }
@@ -120,6 +128,8 @@ export interface HostAnswerRow {
 
 export interface HostState extends BaseState {
   media: MediaControl;
+  /** Background music: whether the host has it switched on, and whether it plays right now. */
+  music?: { on: boolean; playing: boolean };
   /** Kind of the media currently on the TV (the solution's media once revealed). */
   mediaKind?: MediaView['kind'];
   correctText?: string;
@@ -140,6 +150,7 @@ export type HostAction =
   | { type: 'resumeMedia' }
   | { type: 'judgeBuzz'; correct: boolean } // right → solution; wrong → that player is out, buzzers open again
   | { type: 'releaseBuzz' } // ignore the buzz (e.g. by mistake), without locking the player out
+  | { type: 'toggleMusic' } // background music on/off
   | { type: 'setGrade'; playerId: string; correct: boolean }
   | { type: 'adjustScore'; playerId: string; delta: number }
   | { type: 'kick'; playerId: string }

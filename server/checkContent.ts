@@ -7,7 +7,8 @@ try {
   const { quiz } = loadQuiz(dir);
   console.log(`✅ ${quiz.title}`);
   quiz.rounds.forEach((r, i) => {
-    console.log(`\nRunde ${i + 1}: ${r.title}${r.subtitle ? ` (${r.subtitle})` : ''}`);
+    const music = quiz.music && r.music ? '  ♪ Hintergrundmusik' : '';
+    console.log(`\nRunde ${i + 1}: ${r.title}${r.subtitle ? ` (${r.subtitle})` : ''}${music}`);
     r.questions.forEach((q, j) => {
       const media =
         (q.media ? ` [${q.media.kind}]` : '') + (q.revealMedia ? ` [Auflösung: ${q.revealMedia.kind}]` : '');
