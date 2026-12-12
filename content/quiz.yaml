@@ -281,13 +281,14 @@ rounds:
         prompt: "Wer gewann den letzten ESC?"
         answer: "DARA für Bulgarien (mit „Bangaranga“)"
 
-      # Quelle: https://youtu.be/5MS_Fczs_98  (Einspieler 0:20–1:00)
+      # Quelle: https://youtu.be/5MS_Fczs_98  (Einspieler 0:20–1:00 nur Ton, Auflösung mit Bild)
       - label: "Frage 2/4"
         prompt: "Für welches Land trat 2025 folgender Act an?"
-        video: "runde-6/tommy-cash-espresso-macchiato.mp4"
+        audio: "runde-6/tommy-cash-espresso-macchiato.m4a"
         start: 20
         end: 60
         answer: "Estland (Tommy Cash mit „Espresso Macchiato“)"
+        reveal: { video: "runde-6/tommy-cash-espresso-macchiato.mp4", start: 20, end: 60 }
 
       - label: "Frage 3/4"
         prompt: "Im Jahr 2010 gewann Deutschland ein zweites Mal den ESC. Angetreten ist für Deutschland Lena Meyer-Landrut. Doch welche*r Künstler*in hat den ersten ESC-Sieg für Deutschland entscheiden können?"
